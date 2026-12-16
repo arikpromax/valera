@@ -1,0 +1,220 @@
+/* ============================================================
+   Значки: спільне для всіх сторінок.
+   Тексти, серії й послуги приходять з адмінки (zn_content),
+   залишки, ставки й покупець — живим станом (zn_state).
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  var BASE = LOCAL ? '' : 'https://ortiatyxntdikaldepbp.supabase.co';
+  var KEY = LOCAL ? 'local' : 'sb_publishable_UW1Z8ukEU1XWVCdQxIGkDw_firK4hpO'; // відкритий ключ: дані захищає база
+  var SITE = 'znachky', CACHE = 'zn_content_1', TOKEN = 'zn_token';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var q = function (k) { return new URLSearchParams(location.search).get(k) || ''; };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* приватний режим */ } }
+  };
+
+  /* ---------- вигляд чисел і дат ---------- */
+  var money = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₴'; };
+  var price2 = function (n) { return n % 1 ? n.toFixed(2).replace('.', ',') + ' ₴' : money(n); };
+  var plural = function (n, one, few, many) { var a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && !(b >= 12 && b <= 14) ? few : many); };
+  var pad = function (n, run) { return String(n).padStart(Math.max(3, String(Math.max((run || 1) - 1, 1)).length), '0'); };
+  var kyiv = function (iso, o) { return new Intl.DateTimeFormat('uk-UA', Object.assign({ timeZone: 'Europe/Kyiv' }, o)).format(new Date(iso)); };
+  var when = function (iso) { return kyiv(iso, { day: 'numeric', month: 'long' }) + ' о ' + kyiv(iso, { hour: '2-digit', minute: '2-digit' }); };
+  var day = function (iso) { return kyiv(iso, { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  var paras = function (t) { return String(t || '').split(/\n+/).filter(Boolean).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join(''); };
+  // ## заголовок, - пункт списку
+  var rich = function (t) {
+    var out = '', list = false;
+    String(t || '').split('\n').forEach(function (line) {
+      var s = line.trim(), li = /^[-•]\s+/.test(s);
+      if (list && !li) { out += '</ul>'; list = false; }
+      if (!s) return;
+      if (/^##\s*/.test(s)) out += '<h3>' + esc(s.replace(/^##\s*/, '')) + '</h3>';
+      else if (li) { if (!list) { out += '<ul>'; list = true; } out += '<li>' + esc(s.replace(/^[-•]\s+/, '')) + '</li>'; }
+      else out += '<p>' + esc(s) + '</p>';
+    });
+    return out + (list ? '</ul>' : '');
+  };
+
+  /* ---------- база ---------- */
+  var ERR = {
+    net: 'Немає звʼязку. Перевірте інтернет і спробуйте ще раз.', auth: 'Спершу увійдіть у кабінет.', verify: 'Спершу підтвердьте особу в кабінеті.',
+    blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цієї серії завершено.',
+    soldout: 'Тираж розкуплено.', already: 'Ви вже придбали значок цієї серії.', series: 'Цю серію зараз купити не можна.',
+    ended: 'Торги за цей номер уже завершились.', leader: 'Ваша ставка вже найвища.', high: 'Завелика сума. Перевірте, чи немає зайвих нулів.',
+    login: 'Пошта або пароль не збігаються.', locked: 'Забагато спроб. Вхід відкриється за 15 хвилин.', exists: 'Профіль із такою поштою вже є. Увійдіть.',
+    email: 'Перевірте електронну пошту.', password: 'Пароль має містити щонайменше 8 знаків.', phone: 'Вкажіть український номер, наприклад 067 123 45 67.',
+    name: 'Вкажіть прізвище та імʼя.', ship: 'Вкажіть місто й відділення або адресу.', late: 'Це замовлення вже не можна змінити.', order: 'Замовлення не знайдено.',
+    size: 'Вкажіть розмір у міліметрах.', pages: 'Вкажіть кількість сторінок.', meters: 'Вкажіть довжину різу в метрах. 0, якщо різати не треба.',
+    opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цієї послуги вже немає.', lot: 'Такого лота немає.'
+  };
+  var message = function (r) {
+    if (r.error === 'low') return 'Найменша ставка зараз: ' + money(r.min) + '.';
+    if (r.error === 'qty') return 'Вкажіть кількість, щонайменше ' + r.min + '.';
+    return ERR[r.error] || 'Щось пішло не так. Спробуйте ще раз.';
+  };
+  var token = function () { return store.get(TOKEN); };
+  function api(fn, args) {
+    return fetch(BASE + '/rest/v1/rpc/' + fn, {
+      method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(args || {})
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { console.error(fn, j); return { ok: false, error: 'server' }; } return j || { ok: false, error: 'server' }; }); },
+      function () { return { ok: false, error: 'net' }; });
+  }
+  // більшість функцій однакові: сайт і токен покупця
+  var my = function (fn, args) { return api(fn, Object.assign({ p_slug: SITE, p_token: token() }, args)); };
+
+  /* ---------- наповнення й живий стан ---------- */
+  var Z = window.Z = { texts: {}, items: [], state: null, skew: 0 };
+  var T = function (k) { return Z.texts[k] || ''; };
+  var list = function (c) { return Z.items.filter(function (i) { return i.c === c; }); };
+  var on = function (v) { return v === true || v === 'true'; };
+  var now = function () { return Date.now() + Z.skew; };
+
+  function takeContent(j) {
+    Z.texts = j.texts || {}; Z.items = (j.items || []).map(function (i) { i.extra = i.extra || {}; return i; });
+  }
+  function takeState(j) {
+    if (!j.ok) return false;
+    Z.state = j; Z.skew = new Date(j.now).getTime() - Date.now();
+    if (token() && !j.me) store.set(TOKEN, null); // сесія закінчилась
+    return true;
+  }
+  var liveOf = function (id) { return ((Z.state && Z.state.series) || []).find(function (s) { return s.id === id; }) || null; };
+  var lotsOf = function (id) { return ((Z.state && Z.state.lots) || []).filter(function (l) { return !id || l.series === id; }); };
+  var isOpen = function (l) { return l.status === 'open' && new Date(l.ends_at) > now(); };
+  // серія для показу: картка з адмінки + живий залишок
+  function seriesAll() {
+    return list('series').map(function (i) {
+      var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0 };
+      s.state = l.closed ? 'closed' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? 'sold' : 'open';
+      return s;
+    });
+  }
+
+  var loop = { ms: 20000, fn: null, timer: 0 };
+  function refresh() { return my('zn_state').then(function (j) { if (takeState(j)) { header(); if (loop.fn) loop.fn(); } return j; }); }
+  function tickState() {
+    clearTimeout(loop.timer);
+    loop.timer = setTimeout(function () { (document.hidden ? Promise.resolve() : refresh()).then(tickState); }, typeof loop.ms === 'function' ? loop.ms() : loop.ms);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Z.state) refresh(); });
+
+  /* ---------- зворотний відлік: <time data-until="…"> ---------- */
+  function left(ms) {
+    if (ms <= 0) return 'завершено';
+    var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), p = function (n) { return String(n).padStart(2, '0'); };
+    return d ? d + ' д ' + h + ' год' : (h ? h + ':' + p(m) : m) + ':' + p(s % 60);
+  }
+  function tick() {
+    $$('time[data-until]').forEach(function (t) {
+      var ms = new Date(t.dataset.until) - now(), s = left(ms);
+      if (t.textContent !== s) t.textContent = s;
+      t.classList.toggle('hot', ms > 0 && ms < 300000);
+      if (ms <= 0 && !t.dataset.over) { t.dataset.over = '1'; setTimeout(refresh, 700); }
+    });
+  }
+  setInterval(tick, 1000);
+  var until = function (iso) { return '<time data-until="' + esc(iso) + '" datetime="' + esc(iso) + '">' + left(new Date(iso) - now()) + '</time>'; };
+
+  /* ---------- значки інтерфейсу й заглушка ---------- */
+  var ICON = {
+    user: '<circle cx="12" cy="8" r="4.500"/><path d="M3.500 21c.5-4.600 3.700-7 8.500-7s8 2.400 8.500 7z"/>', menu: '<path d="M3 7h18M3 12h18M3 17h18"/>', x: '<path d="M5 5l14 14M19 5L5 19"/>',
+    search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>', cart: '<path d="M2 4h3l2.600 11.500h11L21 7.500H6"/><circle cx="9" cy="19.500" r="1.600"/><circle cx="17" cy="19.500" r="1.600"/>', down: '<path d="M6 9.500l6 6 6-6"/>',
+    arrow: '<path d="M4 12h15M14 7l5 5-5 5"/>', check: '<path d="M4 12.500l5 5L20 6.500"/>', clip: '<path d="M20 11.500l-8.300 8.300a5 5 0 01-7.100-7.100l8.700-8.700a3.400 3.400 0 014.800 4.800l-8.600 8.600a1.700 1.700 0 01-2.400-2.400l7.700-7.700"/>',
+    photo: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.500" cy="10" r="1.600"/><path d="M3.500 17.500l5-4.500 3.500 3 4-4.500 4.500 4.500"/>',
+    shield: '<path d="M12 2.500c2.600 1.700 5.300 2.500 8.500 2.700v6.300c0 5-3.500 8.300-8.500 10-5-1.700-8.500-5-8.500-10V5.200c3.200-.2 5.900-1 8.500-2.700z"/><path d="M8 12l3 3 5.200-5.800"/>', card: '<rect x="2" y="5" width="20" height="14" rx="1.500"/><path d="M2 9.500h20M5.500 15h4M15 15h3.500"/>',
+    truck: '<path d="M4.500 17H3V6h12v11H9.500M15 9.500h3.800l2.700 3.500v4h-2M14.500 17H15"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/><path d="M1 9h4M1 12h3"/>', award: '<circle cx="12" cy="9" r="6"/><path d="M8.500 14L7 21.500l5-2.500 5 2.500-1.500-7.500"/>',
+    box: '<path d="M3 7.500L12 3l9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9"/>', chat: '<path d="M3 5h18v12H10l-5 4v-4H3z"/>'
+  };
+  var icon = function (n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || ICON.check) + '</svg>'; };
+  // фото з адмінки, а поки його немає — біла заглушка
+  var pic = function (src, alt) { return src ? '<img class="pic" src="' + esc(src) + '" alt="' + esc(alt || '') + '" loading="lazy">' : '<span class="pic ph">' + icon('photo') + '</span>'; };
+
+  /* ---------- спільні шматки сторінок ---------- */
+  var lotUrl = function (l) { return 'lot.html?id=' + l.id; }, serUrl = function (s) { return 'seriia.html?id=' + s.id; };
+  var LOT = { won: 'Торги завершено, чекаємо оплату', sold: 'Продано', unsold: 'Не продано' };
+  // табличка з номером, як на самому значку
+  var tag = function (n, big) { return '<span class="tag' + (big ? ' tag--big' : '') + '">' + n + '</span>'; };
+  function lotCard(l, run, title) {
+    var live = isOpen(l), soon = live && new Date(l.starts_at) > now();
+    return '<a class="lot' + (live ? '' : ' lot--over') + (l.lead && live ? ' lot--lead' : '') + '" href="' + lotUrl(l) + '">' +
+      tag(pad(l.num, run)) +
+      (title ? '<span class="lot__ser">' + esc(title) + '</span>' : '') +
+      '<span class="lot__price">' + money(l.price || l.start) + '</span>' +
+      '<span class="lot__sub">' + (l.bids ? plural(l.bids, 'ставка', 'ставки', 'ставок') : 'Без ставок') + '</span>' +
+      '<span class="lot__end">' + (soon ? 'Старт ' + when(l.starts_at) : live ? until(l.ends_at) : LOT[l.status] || 'Підбиваємо підсумок') + '</span>' +
+      (live && l.lead ? '<span class="lot__flag">Ваша ставка найвища</span>' : live && l.joined ? '<span class="lot__flag lot__flag--out">Вашу ставку перебили</span>' : '') + '</a>';
+  }
+  function say(text, bad) {
+    var t = $('.toast') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'toast' }));
+    t.setAttribute('role', 'status'); t.textContent = text; t.classList.toggle('toast--bad', !!bad); t.classList.add('on');
+    clearTimeout(say.t); say.t = setTimeout(function () { t.classList.remove('on'); }, 5000);
+  }
+  // запит підтвердження; повертає Promise<boolean>
+  function ask(title, text, yes) {
+    var d = document.createElement('dialog'); d.className = 'ask';
+    d.innerHTML = '<form method="dialog"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="ask__btns"><button class="btn" value="1">' + esc(yes) + '</button><button class="btn btn--line" value="">Ні, повернутись</button></div></form>';
+    document.body.appendChild(d); d.showModal();
+    return new Promise(function (done) { d.addEventListener('close', function () { done(d.returnValue === '1'); d.remove(); }); });
+  }
+  var login = function () { location.href = 'kabinet.html?back=' + encodeURIComponent(location.pathname.split('/').pop() + location.search); };
+
+  var tel = function (p) { return 'tel:+' + String(p).replace(/\D/g, '').replace(/^0/, '380'); };
+  function header() {
+    var h = $('#top'), page = document.body.dataset.nav || '', me = Z.state && Z.state.me, ser = list('series').slice(0, 8), svc = list('services');
+    var item = function (p, name, sub) {
+      return '<li class="' + (sub.length ? 'has' : '') + '"><a href="' + p + '.html"' + (p === page ? ' aria-current="page"' : '') + '>' + name + (sub.length ? icon('down') : '') + '</a>' +
+        (sub.length ? '<ul>' + sub.map(function (s) { return '<li><a href="' + s[0] + '">' + esc(s[1]) + '</a></li>'; }).join('') + '</ul>' : '') + '</li>';
+    };
+    var html = '<div class="wrap top"><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand') || 'Luterra') + '"></a>' +
+      '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('serii', 'Каталог', ser.length ? ser.map(function (s) { return ['seriia.html?id=' + s.id, s.title]; }).concat([['serii.html', 'Усі випуски']]) : []) + item('aukcion', 'Аукціон', []) +
+      item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
+      '<form class="search" action="serii.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(page === 'serii' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
+      '<div class="tools"><a href="kabinet.html#profil" aria-label="' + (me ? 'Кабінет: ' + esc(me.first) : 'Увійти') + '" title="' + (me ? esc(me.first + ' ' + me.last) : 'Увійти') + '">' + icon('user') + '</a>' +
+      '<a href="kabinet.html#zamovlennia" aria-label="Мої замовлення" title="Мої замовлення">' + icon('cart') + (me && me.wait ? '<b>' + me.wait + '</b>' : '') + '</a>' +
+      '<button class="burger" type="button" aria-label="Меню" aria-controls="nav" aria-expanded="false">' + icon('menu') + '</button></div></div>';
+    if (h.dataset.html === html) return; // не перемальовуємо щоразу: меню не закривається саме
+    if (h.contains(document.activeElement) && document.activeElement.name === 'q') return; // людина друкує в пошуку
+    h.dataset.html = html; h.innerHTML = html; document.body.classList.remove('menu');
+    $('.burger', h).addEventListener('click', function () {
+      var o = document.body.classList.toggle('menu'); this.setAttribute('aria-expanded', o); this.innerHTML = icon(o ? 'x' : 'menu');
+    });
+  }
+  function footer() {
+    var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
+    $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
+      (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
+      '<nav aria-label="Нижнє меню"><a href="serii.html">Каталог</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
+      '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a></nav>' +
+      '<div>' + soc.map(function (s) { return '<a href="' + esc(T(s[0])) + '" rel="noopener">' + s[1] + '</a>'; }).join('') + (T('address') ? '<p>' + esc(T('address')) + '</p>' : '') + (T('seller') ? '<div class="foot__seller">' + paras(T('seller')) + '</div>' : '') + '</div></div>';
+  }
+
+  /* ---------- запуск сторінки ----------
+     page.draw() малює раз, page.live() оновлює те, що змінюється */
+  function start(page) {
+    loop.ms = page.every || 20000;
+    var cached = null; try { cached = JSON.parse(store.get(CACHE)); } catch (e) { /* зіпсований кеш */ }
+    if (cached) { takeContent(cached); header(); footer(); }
+    Promise.all([api('zn_content', { p_slug: SITE }), my('zn_state')]).then(function (r) {
+      if (!r[0].ok || !takeState(r[1])) {
+        $('#page').innerHTML = '<div class="wrap empty"><h1>Сторінка не завантажилась</h1><p>' + esc(r[0].ok ? message(r[1]) : message(r[0])) + '</p><button class="btn" onclick="location.reload()">Спробувати ще раз</button></div>'; return;
+      }
+      takeContent(r[0]); store.set(CACHE, JSON.stringify({ texts: r[0].texts, items: [] }));
+      header(); footer();
+      var name = page.title ? page.title() : ''; document.title = (name ? name + ' | ' : '') + T('brand');
+      page.draw($('#page')); loop.fn = page.live || null; if (page.live) page.live(); tick(); tickState();
+      if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); }
+    });
+  }
+
+  Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, BASE: BASE, KEY: KEY,
+    message: message, token: token, setToken: function (t) { store.set(TOKEN, t); }, T: T, list: list, on: on, now: now, seriesAll: seriesAll, lotsOf: lotsOf, isOpen: isOpen, until: until, left: left, tick: tick,
+    icon: icon, pic: pic, lotCard: lotCard, tag: tag, LOT: LOT, lotUrl: lotUrl, serUrl: serUrl, say: say, ask: ask, login: login, refresh: refresh, start: start, tel: tel });
+})();

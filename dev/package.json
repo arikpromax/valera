@@ -1,0 +1,13 @@
+{
+  "name": "znachky-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "reset": "node reset.mjs",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}
