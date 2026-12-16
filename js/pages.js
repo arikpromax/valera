@@ -50,21 +50,44 @@
     if (/^svc:/.test(v)) { var s = Z.list('services').find(function (i) { return i.extra.catkey === v.slice(4); }); return s ? 'posluha.html?id=' + s.id : 'poslugy.html'; }
     return /^[a-z-]+$/.test(v || '') ? v + '.html' : 'serii.html';
   }
-  // картка випуску: квадрат із фото, під ним назва й ціна
+  // картка випуску: на комп'ютері квадрат із фото, на телефоні рядок із кнопкою
   function serCard(s) {
-    return '<a class="card" href="' + Z.serUrl(s) + '"><span class="badge badge--' + s.state + '">' + STATE[s.state] + '</span><span class="card__pic">' + Z.pic(s.image, s.title) + '</span>' +
-      '<span class="card__b"><h3>' + esc(s.title) + '</h3><b>' + (s.price ? money(s.price) : '') + '</b></span><span class="card__f">' + esc(facts(s)) + '</span></a>';
+    var go = s.mine ? '<a class="btn card__go" href="zamovlennia.html?ref=' + s.mine + '">' + 'Ваш значок' + '</a>' : s.state === 'open' ? '<button type="button" class="btn card__go" data-buy="' + s.id + '">Додати в кошик</button>' : '';
+    return '<article class="card"><span class="badge badge--' + s.state + '">' + STATE[s.state] + '</span><span class="card__pic">' + Z.pic(s.image, s.title) + '</span>' +
+      '<h3><a class="card__a" href="' + Z.serUrl(s) + '">' + esc(s.title) + '</a></h3><b class="card__p">' + (s.price ? money(s.price) : '') + '</b><span class="card__f">' + esc(facts(s)) + '</span>' + go + '</article>';
   }
+  // купити з картки або зі сторінки випуску: значок одразу відкладається, далі оплата
+  function buy(id, b) {
+    if (!Z.state.me) return Z.login();
+    if (Z.state.verify && !Z.state.me.verified) { location.href = 'kabinet.html#profil'; return; }
+    b.disabled = true;
+    Z.my('zn_buy', { p_series: id }).then(function (r) {
+      if (r.ok || r.error === 'already') { location.href = 'zamovlennia.html?ref=' + r.ref + (r.ok ? '&new=1' : ''); return; }
+      b.disabled = false; Z.say(Z.message(r), true); Z.refresh();
+    });
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-buy]'); if (b) buy(Number(b.dataset.buy), b); });
   P.home = {
     draw: function (root) {
       var hero = Z.list('site_photos').find(function (i) { return i.extra.slot === 'hero'; }) || {};
-      root.innerHTML = '<section class="hero' + (hero.image ? ' hero--photo' : '') + '"><div class="hero__pic">' + Z.pic(hero.image) + '</div><div class="wrap"><div class="hero__t"><h1>' + esc(T('home_title')).replace(/\n/g, '<br>') + '</h1>' + Z.paras(T('home_text')) +
-        '<div class="hero__b"><a class="btn" href="serii.html">' + esc(T('home_btn1')) + '</a><a class="btn btn--line" href="' + target('svc:badge') + '">' + esc(T('home_btn2')) + '</a></div></div></div></section>' +
-        '<section class="wrap block">' + lineHead(T('dirs_title')) + '<div class="dirs">' + Z.list('dirs').map(function (d) {
-          return '<a class="dir" href="' + target(d.extra.link) + '"><span class="dir__t"><h3>' + esc(d.title) + '</h3>' + Z.paras(d.text) + icon('arrow') + '</span>' + Z.pic(d.image) + '</a>';
+      var text = function (t) { return esc(t).replace(/\n/g, ' <br>'); };
+      var slide = function (img, body) { return '<div class="slide' + (img ? ' slide--photo' : '') + '"><div class="hero__pic">' + Z.pic(img) + '</div><div class="wrap"><div class="hero__t">' + body + '</div></div></div>'; };
+      // перший банер спільний; решту видно лише на телефоні, їх гортають пальцем
+      var more = Z.list('slides').map(function (s) { return slide(s.image, '<h2>' + text(s.title) + '</h2>' + Z.paras(s.text) + '<div class="hero__b"><a class="btn" href="' + target(s.extra.link) + '">' + esc(s.extra.btn || 'Докладніше') + icon('arrow') + '</a></div>'); });
+      var ICO = { serii: 'cart', aukcion: 'gavel', 'svc:sheet': 'printer', 'svc:book': 'printer' };
+      root.innerHTML = '<section class="hero"><div class="hero__track">' + slide(hero.image, '<h1>' + text(T('home_title')) + '</h1><div class="hero__p">' + Z.paras(T('home_text')) + '</div>' + (T('home_text_m') ? '<div class="hero__p hero__p--m">' + Z.paras(T('home_text_m')) + '</div>' : '') +
+          '<div class="hero__b"><a class="btn" href="serii.html">' + esc(T('home_btn1')) + icon('arrow') + '</a></div>') + more.join('') + '</div>' +
+          (more.length ? '<div class="dots">' + [0].concat(more).map(function (x, i) { return '<button type="button" aria-label="Банер ' + (i + 1) + '"' + (i ? '' : ' aria-current="true"') + '></button>'; }).join('') + '</div>' : '') + '</section>' +
+        '<section class="wrap block block--dirs">' + lineHead(T('dirs_title')) + '<div class="dirs">' + Z.list('dirs').map(function (d) {
+          return '<a class="dir" href="' + target(d.extra.link) + '"><span class="dir__i">' + icon(d.extra.icon || ICO[d.extra.link] || 'pen') + '</span><span class="dir__t"><h3>' + esc(d.title) + '</h3>' + Z.paras(d.text) + '</span>' + icon('arrow') + '</a>';
         }).join('') + '</div></section>' +
         '<section class="wrap block">' + lineHead(T('news_title'), '<a class="lh__a" href="serii.html">Усі випуски ' + icon('arrow') + '</a>') + '<div class="cards" id="news"></div></section>' +
         '<section class="trust"><div class="wrap"><ul>' + Z.list('trust').map(function (t) { return '<li>' + icon(t.extra.icon) + esc(t.title) + '</li>'; }).join('') + '</ul></div></section>';
+      var track = $('.hero__track'), dots = $$('.dots button');
+      dots.forEach(function (d, i) { d.addEventListener('click', function () { track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' }); }); });
+      track.addEventListener('scroll', function () {
+        var n = Math.round(track.scrollLeft / track.clientWidth); dots.forEach(function (d, i) { if (i === n) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+      }, { passive: true });
     },
     live: function () {
       var rank = { open: 0, soon: 1, plan: 2, sold: 3, closed: 4 }, a = Z.seriesAll().sort(function (x, y) { return rank[x.state] - rank[y.state]; }).slice(0, 4);
@@ -145,14 +168,7 @@
       var lots = Z.lotsOf(s.id); $('#auc').hidden = !lots.length;
       put('#lots', lots.slice().sort(function (a, b) { return Z.isOpen(b) - Z.isOpen(a) || a.num - b.num; }).map(function (l) { return Z.lotCard(l, s.run); }).join(''));
     },
-    buy: function (b) {
-      if (!Z.state.me) return Z.login();
-      b.disabled = true;
-      Z.my('zn_buy', { p_series: this.id }).then(function (r) {
-        if (r.ok || r.error === 'already') { location.href = 'zamovlennia.html?ref=' + r.ref + (r.ok ? '&new=1' : ''); return; }
-        b.disabled = false; Z.say(Z.message(r), true); Z.refresh();
-      });
-    }
+    buy: function (b) { buy(this.id, b); }
   };
 
   /* ---------- аукціон ---------- */

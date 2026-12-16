@@ -1,6 +1,6 @@
 /* Порожні сторінки сайту: відрізняються лише назвою й описом. Після правок: node dev/pages.mjs */
 import fs from 'node:fs';
-const V = 4; // підняти після змін у css чи js, щоб браузери взяли свіже
+const V = 9; // підняти після змін у css чи js, щоб браузери взяли свіже
 const P = [
   ['index', 'home', '', 'Luterra: значки з бронзи й латуні', 'Колекційні значки обмеженими серіями, кожен зі своїм номером. Аукціон красивих номерів, виготовлення на замовлення, друк і лазер.'],
   ['serii', 'serii', 'serii', 'Каталог значків', 'Історичні й геральдичні серії значків з бронзи та латуні обмеженим тиражем.'],
@@ -18,7 +18,7 @@ for (const [file, page, nav, title, desc, closed] of P) fs.writeFileSync(new URL
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${desc}">${closed ? '\n<meta name="robots" content="noindex">' : ''}
 <link rel="icon" href="img/favicon.png" type="image/png">

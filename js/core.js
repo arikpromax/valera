@@ -131,6 +131,10 @@
     photo: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.500" cy="10" r="1.600"/><path d="M3.500 17.500l5-4.500 3.500 3 4-4.500 4.500 4.500"/>',
     shield: '<path d="M12 2.500c2.600 1.700 5.300 2.500 8.500 2.700v6.300c0 5-3.500 8.300-8.500 10-5-1.700-8.500-5-8.500-10V5.200c3.200-.2 5.900-1 8.500-2.700z"/><path d="M8 12l3 3 5.200-5.800"/>', card: '<rect x="2" y="5" width="20" height="14" rx="1.500"/><path d="M2 9.500h20M5.500 15h4M15 15h3.500"/>',
     truck: '<path d="M4.500 17H3V6h12v11H9.500M15 9.500h3.800l2.700 3.500v4h-2M14.500 17H15"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/><path d="M1 9h4M1 12h3"/>', award: '<circle cx="12" cy="9" r="6"/><path d="M8.500 14L7 21.500l5-2.500 5 2.500-1.500-7.500"/>',
+    gavel: '<path d="M13.200 3.200l7 7M11 5.400l7 7M12.100 4.300l-5 5 5.800 5.800 5-5M10 12.200L3.600 18.600a1.500 1.500 0 002.100 2.100L12 14.300M13 21h8"/>',
+    pen: '<path d="M3.500 20.500l1.800-7.200L14 5.800l4.200 4.200-7.500 8.700zM3.500 20.500l6-6M14 5.800l2-2.600 5 5-2.800 1.800"/><circle cx="10.500" cy="13.500" r="1.300"/>',
+    printer: '<path d="M7 8V3h10v5M7 17H4a1.500 1.500 0 01-1.500-1.500v-6A1.500 1.500 0 014 8h16a1.500 1.500 0 011.500 1.500v6A1.500 1.500 0 0120 17h-3"/><path d="M7 13.500h10V21H7zM17.500 10.800h1"/>',
+    home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500V20h4.500v-6h4v6h4.500V9.500"/>', grid: '<rect x="3.500" y="3.500" width="7" height="7" rx="1"/><rect x="13.500" y="3.500" width="7" height="7" rx="1"/><rect x="3.500" y="13.500" width="7" height="7" rx="1"/><rect x="13.500" y="13.500" width="7" height="7" rx="1"/>',
     box: '<path d="M3 7.500L12 3l9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9"/>', chat: '<path d="M3 5h18v12H10l-5 4v-4H3z"/>'
   };
   var icon = function (n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || ICON.check) + '</svg>'; };
@@ -177,17 +181,30 @@
       '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('serii', 'Каталог', ser.length ? ser.map(function (s) { return ['seriia.html?id=' + s.id, s.title]; }).concat([['serii.html', 'Усі випуски']]) : []) + item('aukcion', 'Аукціон', []) +
       item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
       '<form class="search" action="serii.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(page === 'serii' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
-      '<div class="tools"><a href="kabinet.html#profil" aria-label="' + (me ? 'Кабінет: ' + esc(me.first) : 'Увійти') + '" title="' + (me ? esc(me.first + ' ' + me.last) : 'Увійти') + '">' + icon('user') + '</a>' +
+      '<div class="tools"><button class="find" type="button" aria-label="Пошук" aria-expanded="false">' + icon('search') + '</button><a class="tools__me" href="kabinet.html#profil" aria-label="' + (me ? 'Кабінет: ' + esc(me.first) : 'Увійти') + '" title="' + (me ? esc(me.first + ' ' + me.last) : 'Увійти') + '">' + icon('user') + '</a>' +
       '<a href="kabinet.html#zamovlennia" aria-label="Мої замовлення" title="Мої замовлення">' + icon('cart') + (me && me.wait ? '<b>' + me.wait + '</b>' : '') + '</a>' +
       '<button class="burger" type="button" aria-label="Меню" aria-controls="nav" aria-expanded="false">' + icon('menu') + '</button></div></div>';
     if (h.dataset.html === html) return; // не перемальовуємо щоразу: меню не закривається саме
     if (h.contains(document.activeElement) && document.activeElement.name === 'q') return; // людина друкує в пошуку
-    h.dataset.html = html; h.innerHTML = html; document.body.classList.remove('menu');
+    h.dataset.html = html; h.innerHTML = html; document.body.classList.remove('menu', 'finding');
+    $('.find', h).addEventListener('click', function () {
+      var o = document.body.classList.toggle('finding'); this.setAttribute('aria-expanded', o); this.innerHTML = icon(o ? 'x' : 'search'); if (o) $('.search input', h).focus();
+    });
     $('.burger', h).addEventListener('click', function () {
       var o = document.body.classList.toggle('menu'); this.setAttribute('aria-expanded', o); this.innerHTML = icon(o ? 'x' : 'menu');
     });
   }
+  // нижнє меню: лише на телефоні
+  function bar() {
+    var p = document.body.dataset.page, n = document.body.dataset.nav, b = $('#bar') || document.body.appendChild(Object.assign(document.createElement('nav'), { id: 'bar' }));
+    var cur = p === 'home' ? 'index' : p === 'kabinet' || p === 'zamovlennia' ? 'kabinet' : n;
+    b.setAttribute('aria-label', 'Швидке меню');
+    b.innerHTML = [['index', 'Головна', 'home'], ['serii', 'Каталог', 'grid'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
+      return '<a href="' + i[0] + '.html"' + (i[0] === cur ? ' aria-current="page"' : '') + '>' + icon(i[2]) + i[1] + '</a>';
+    }).join('');
+  }
   function footer() {
+    bar();
     var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
     $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
