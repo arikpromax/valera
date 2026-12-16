@@ -103,34 +103,69 @@
     }).join('') + '</div>';
   }
 
-  /* ---------- усі серії ---------- */
+  /* ---------- каталог: вкладки тем, рядок із фільтрами й квадратні картки ---------- */
+  var SALE = { open: 'Можна купити', soon: 'Незабаром', over: 'Розкуплено або завершено' }, SALE_OF = { open: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over' };
   P.serii = {
-    title: function () { return T('series_title'); },
+    title: function () { return Z.q('q').trim() ? 'Пошук' : T('series_title'); },
     draw: function (root) {
-      root.innerHTML = head('series_title', 'series_text') + '<div class="wrap"><div class="filters" id="filters"></div><div class="cards" id="cards"></div></div>';
-      var f = this.f = { theme: '', metal: '', state: '' }, all = Z.seriesAll(), self = this;
-      var uniq = function (k) { return all.map(function (s) { return s.x[k]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); };
-      var group = function (k, name, opts) { return opts.length < 2 ? '' : '<label>' + name + '<select data-k="' + k + '"><option value="">Усі</option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label>'; };
-      var two = function (a) { return a.map(function (v) { return [v, v]; }); };
-      $('#filters').innerHTML = group('theme', 'Тема', two(uniq('theme'))) + group('metal', 'Метал', two(uniq('metal'))) + group('state', 'Продаж', [['open', 'Можна купити'], ['soon', 'Незабаром'], ['over', 'Розкуплено або завершено']]);
-      $('#filters').addEventListener('change', function (e) { f[e.target.dataset.k] = e.target.value; self.live(); });
-      this.find(root);
+      var self = this, w = this.w = Z.q('q').trim().toLowerCase();
+      this.f = { theme: '', metal: '', state: '' }; this.sort = 'first';
+      root.innerHTML = head('series_title', 'series_text') + '<div class="wrap cat"><div class="seg" id="themes"></div>' +
+        '<div class="catbar"><button type="button" class="catbar__f" id="fopen">' + icon('filter') + 'Фільтри<b hidden></b></button><span class="mute" id="count" aria-live="polite"></span>' +
+        '<label class="sel"><span>Порядок</span><select id="sort"><option value="first">Спершу доступні</option><option value="low">Дешевші</option><option value="high">Дорожчі</option></select>' + icon('down') + '</label></div>' +
+        '<div class="act" id="act"></div><div class="tiles" id="cards"></div></div><dialog class="drawer" id="drawer" aria-label="Фільтри"></dialog>';
+      $('#sort').addEventListener('change', function () { self.sort = this.value; self.live(); });
+      $('#themes').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { self.f.theme = b.dataset.v; self.live(); } });
+      $('#act').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { self.f[b.dataset.k] = ''; self.live(); } });
+      $('#fopen').addEventListener('click', function () { self.drawer(); $('#drawer').showModal(); });
+      $('#drawer').addEventListener('click', function (e) {
+        if (e.target === this || e.target.closest('[data-close]')) return this.close(); // клік повз панель теж закриває
+        if (e.target.closest('[data-reset]')) { self.f.metal = self.f.state = ''; self.drawer(); self.live(); }
+      });
+      $('#drawer').addEventListener('change', function (e) { self.f[e.target.name] = e.target.value; self.live(); self.total(); });
+      if (w) this.find();
     },
     // пошук із шапки: випуски, номери на аукціоні й послуги
     find: function () {
-      var w = this.w = Z.q('q').trim().toLowerCase(); if (!w) return;
-      var num = /^\d{1,6}$/.test(w) ? Number(w) : 0;
+      var w = this.w, num = /^\d{1,6}$/.test(w) ? Number(w) : 0;
       var lots = num ? Z.lotsOf().filter(function (l) { return l.num === num; }) : [];
       var svc = Z.list('services').filter(function (i) { return (i.title + ' ' + i.text).toLowerCase().indexOf(w) >= 0; });
-      $('.head h1').textContent = 'Пошук: ' + Z.q('q').trim();
+      $('.head h1').textContent = 'Пошук: ' + Z.q('q').trim(); if ($('.head__p')) $('.head__p').remove();
       $('#cards').insertAdjacentHTML('afterend', (lots.length ? '<h2 class="past">Номер на аукціоні</h2><div class="lots">' + lots.map(function (l) { var s = findSeries(l.series); return Z.lotCard(l, s.run, s.title); }).join('') + '</div>' : '') +
         (svc.length ? '<h2 class="past">Послуги</h2><ul class="links">' + svc.map(function (i) { return '<li><a href="posluha.html?id=' + i.id + '">' + esc(i.title) + '</a></li>'; }).join('') + '</ul>' : ''));
     },
+    // випуски за фільтрами; skip — фільтр, який не враховуємо (для лічильників на вкладках)
+    pick: function (skip) {
+      var f = this.f, w = this.w;
+      return Z.seriesAll().filter(function (s) {
+        return (!w || (s.title + ' ' + s.text + ' ' + s.x.theme + ' ' + s.x.metal).toLowerCase().indexOf(w) >= 0) &&
+          (skip === 'theme' || !f.theme || s.x.theme === f.theme) && (!f.metal || s.x.metal === f.metal) && (!f.state || SALE_OF[s.state] === f.state);
+      });
+    },
+    values: function (k) { return Z.seriesAll().map(function (s) { return k === 'state' ? SALE_OF[s.state] : s.x[k]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); },
+    total: function () { var b = $('#drawer [data-close].btn'); if (b) b.textContent = 'Показати ' + Z.plural(this.pick().length, 'випуск', 'випуски', 'випусків'); },
+    drawer: function () {
+      var self = this, group = function (k, name, text) {
+        var v = self.values(k); if (v.length < 2) return '';
+        return '<fieldset><legend>' + name + '</legend><div class="opts">' + [''].concat(v).map(function (x) { return '<label class="opt"><input type="radio" name="' + k + '" value="' + esc(x) + '"' + (self.f[k] === x ? ' checked' : '') + '><span>' + esc(x ? (text ? text[x] : x) : 'Усі') + '</span></label>'; }).join('') + '</div></fieldset>';
+      };
+      $('#drawer').innerHTML = '<div class="drawer__in"><div class="drawer__h"><h2>Фільтри</h2><button type="button" data-close aria-label="Закрити">' + icon('x') + '</button></div>' +
+        group('metal', 'Метал') + group('state', 'Продаж', SALE) + '<div class="drawer__b"><button type="button" class="btn" data-close></button><button type="button" class="link" data-reset>Скинути</button></div></div>';
+      this.total();
+    },
     live: function () {
-      var f = this.f, w = this.w, st = { open: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over' };
-      var a = Z.seriesAll().filter(function (s) { return (!w || (s.title + ' ' + s.text + ' ' + s.x.theme + ' ' + s.x.metal).toLowerCase().indexOf(w) >= 0) && (!f.theme || s.x.theme === f.theme) && (!f.metal || s.x.metal === f.metal) && (!f.state || st[s.state] === f.state); });
+      var f = this.f, w = this.w, themes = this.values('theme'), base = this.pick('theme'), seg = $('#themes');
+      var rank = { open: 0, soon: 1, plan: 2, sold: 3, closed: 4 }, by = { first: function (a, b) { return rank[a.state] - rank[b.state]; }, low: function (a, b) { return a.price - b.price; }, high: function (a, b) { return b.price - a.price; } }[this.sort];
+      seg.hidden = themes.length < 2;
+      put(seg, [''].concat(themes).map(function (t) { return '<button type="button" data-v="' + esc(t) + '" aria-pressed="' + (f.theme === t) + '">' + esc(t || 'Усі') + '<i>' + base.filter(function (s) { return !t || s.x.theme === t; }).length + '</i></button>'; }).join(''));
+      var a = this.pick().sort(by), on = (f.metal ? 1 : 0) + (f.state ? 1 : 0), b = $('#fopen b');
+      b.hidden = !on; b.textContent = on;
+      $('#fopen').hidden = this.values('metal').length < 2 && this.values('state').length < 2;
+      $('#count').textContent = Z.plural(a.length, 'випуск', 'випуски', 'випусків');
+      put('#act', [['metal', f.metal], ['state', SALE[f.state]]].filter(function (x) { return x[1]; }).map(function (x) { return '<button type="button" data-k="' + x[0] + '">' + esc(x[1]) + icon('x') + '</button>'; }).join(''));
       put('#cards', a.map(function (s) {
-        return serCard(s);
+        return '<a class="tile" href="' + Z.serUrl(s) + '"><span class="tile__pic"><span class="badge badge--' + s.state + '">' + STATE[s.state] + '</span>' + Z.pic(s.image, s.title) + '</span>' +
+          '<span class="tile__k">' + esc([s.x.theme, s.x.metal].filter(Boolean).join(', ')) + '</span><h3>' + esc(s.title) + '</h3><b>' + (s.price ? money(s.price) : '') + '</b></a>';
       }).join('') || '<p class="empty">' + (w ? 'Серед випусків нічого не знайдено.' : 'За цими умовами випусків немає.') + '</p>');
     }
   };

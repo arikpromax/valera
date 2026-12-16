@@ -134,6 +134,7 @@
     gavel: '<path d="M13.200 3.200l7 7M11 5.400l7 7M12.100 4.300l-5 5 5.800 5.800 5-5M10 12.200L3.600 18.600a1.500 1.500 0 002.100 2.100L12 14.300M13 21h8"/>',
     pen: '<path d="M3.500 20.500l1.800-7.200L14 5.800l4.200 4.200-7.500 8.700zM3.500 20.500l6-6M14 5.800l2-2.600 5 5-2.800 1.800"/><circle cx="10.500" cy="13.500" r="1.300"/>',
     printer: '<path d="M7 8V3h10v5M7 17H4a1.500 1.500 0 01-1.500-1.500v-6A1.500 1.500 0 014 8h16a1.500 1.500 0 011.500 1.500v6A1.500 1.500 0 0120 17h-3"/><path d="M7 13.500h10V21H7zM17.500 10.800h1"/>',
+    filter: '<path d="M3 6.500h18M6.500 12h11M10 17.500h4"/>',
     home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500V20h4.500v-6h4v6h4.500V9.500"/>', grid: '<rect x="3.500" y="3.500" width="7" height="7" rx="1"/><rect x="13.500" y="3.500" width="7" height="7" rx="1"/><rect x="3.500" y="13.500" width="7" height="7" rx="1"/><rect x="13.500" y="13.500" width="7" height="7" rx="1"/>',
     box: '<path d="M3 7.500L12 3l9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9"/>', chat: '<path d="M3 5h18v12H10l-5 4v-4H3z"/>'
   };
@@ -226,7 +227,7 @@
       takeContent(r[0]); store.set(CACHE, JSON.stringify({ texts: r[0].texts, items: [] }));
       header(); footer();
       var name = page.title ? page.title() : ''; document.title = (name ? name + ' | ' : '') + T('brand');
-      page.draw($('#page')); loop.fn = page.live || null; if (page.live) page.live(); tick(); tickState();
+      page.draw($('#page')); loop.fn = page.live ? page.live.bind(page) : null; if (page.live) page.live(); tick(); tickState();
       if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); }
     });
   }
