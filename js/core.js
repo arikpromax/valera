@@ -46,8 +46,8 @@
   /* ---------- база ---------- */
   var ERR = {
     net: 'Немає звʼязку. Перевірте інтернет і спробуйте ще раз.', auth: 'Спершу увійдіть у кабінет.', verify: 'Спершу підтвердьте особу в кабінеті.',
-    blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цієї серії завершено.',
-    soldout: 'Тираж розкуплено.', already: 'Ви вже придбали значок цієї серії.', series: 'Цю серію зараз купити не можна.',
+    blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цього значка завершено.',
+    soldout: 'Тираж розкуплено.', already: 'Ви вже придбали цей значок.', series: 'Цей значок зараз купити не можна.',
     ended: 'Торги за цей номер уже завершились.', leader: 'Ваша ставка вже найвища.', high: 'Завелика сума. Перевірте, чи немає зайвих нулів.',
     login: 'Пошта або пароль не збігаються.', locked: 'Забагато спроб. Вхід відкриється за 15 хвилин.', exists: 'Профіль із такою поштою вже є. Увійдіть.',
     email: 'Перевірте електронну пошту.', password: 'Пароль має містити щонайменше 8 знаків.', phone: 'Вкажіть український номер, наприклад 067 123 45 67.',
@@ -89,7 +89,7 @@
   var liveOf = function (id) { return ((Z.state && Z.state.series) || []).find(function (s) { return s.id === id; }) || null; };
   var lotsOf = function (id) { return ((Z.state && Z.state.lots) || []).filter(function (l) { return !id || l.series === id; }); };
   var isOpen = function (l) { return l.status === 'open' && new Date(l.ends_at) > now(); };
-  // серія для показу: картка з адмінки + живий залишок
+  // значок для показу: картка з адмінки + живий залишок. Серія, до якої він належить, — x.theme
   function seriesAll() {
     return list('series').map(function (i) {
       var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0 };
@@ -143,14 +143,15 @@
   var pic = function (src, alt) { return src ? '<img class="pic" src="' + esc(src) + '" alt="' + esc(alt || '') + '" loading="lazy">' : '<span class="pic ph">' + icon('photo') + '</span>'; };
 
   /* ---------- спільні шматки сторінок ---------- */
-  var lotUrl = function (l) { return 'lot.html?id=' + l.id; }, serUrl = function (s) { return 'seriia.html?id=' + s.id; };
+  var lotUrl = function (l) { return 'seriia.html?id=' + l.series + '&lot=' + l.id; }, serUrl = function (s) { return 'seriia.html?id=' + s.id; };
   var LOT = { won: 'Торги завершено, чекаємо оплату', sold: 'Продано', unsold: 'Не продано' };
-  // табличка з номером, як на самому значку
-  var tag = function (n, big) { return '<span class="tag' + (big ? ' tag--big' : '') + '">' + n + '</span>'; };
+  // номер так, як він стоїть на звороті значка: 010 / 300
+  var no = function (n, run) { return pad(n, run) + ' / ' + run; };
+  var tag = function (n, run, big) { return '<span class="tag' + (big ? ' tag--big' : '') + '"><b>' + (n ? pad(n, run) : '?') + '</b>' + (n ? '<small>/ ' + run + '</small>' : '') + '</span>'; };
   function lotCard(l, run, title) {
     var live = isOpen(l), soon = live && new Date(l.starts_at) > now();
     return '<a class="lot' + (live ? '' : ' lot--over') + (l.lead && live ? ' lot--lead' : '') + '" href="' + lotUrl(l) + '">' +
-      tag(pad(l.num, run)) +
+      tag(l.num, run) +
       (title ? '<span class="lot__ser">' + esc(title) + '</span>' : '') +
       '<span class="lot__price">' + money(l.price || l.start) + '</span>' +
       '<span class="lot__sub">' + (l.bids ? plural(l.bids, 'ставка', 'ставки', 'ставок') : 'Без ставок') + '</span>' +
@@ -234,5 +235,5 @@
 
   Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, BASE: BASE, KEY: KEY,
     message: message, token: token, setToken: function (t) { store.set(TOKEN, t); }, T: T, list: list, on: on, now: now, seriesAll: seriesAll, lotsOf: lotsOf, isOpen: isOpen, until: until, left: left, tick: tick,
-    icon: icon, pic: pic, lotCard: lotCard, tag: tag, LOT: LOT, lotUrl: lotUrl, serUrl: serUrl, say: say, ask: ask, login: login, refresh: refresh, start: start, tel: tel });
+    icon: icon, pic: pic, lotCard: lotCard, tag: tag, no: no, LOT: LOT, lotUrl: lotUrl, serUrl: serUrl, say: say, ask: ask, login: login, refresh: refresh, start: start, tel: tel });
 })();

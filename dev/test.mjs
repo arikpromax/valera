@@ -68,6 +68,8 @@ is('чужий токен', (await call('zn_me', [S, 'x'])).error, 'auth');
 
 /* ---------- продаж серії ---------- */
 const [s1, s2] = series, unv = await buyer(false), first = await buyer();
+is('без ціни купити не можна', (await call('zn_buy', [S, first.token, s1])).error, 'series');
+await sql(`update items set price = '690' where collection = 'series'`);
 is('старт не призначено', (await call('zn_buy', [S, first.token, s1])).error, 'soon');
 await setSeries(s1, { starts_at: '2099-01-01T12:00' });
 is('ще не почалось', (await call('zn_buy', [S, first.token, s1])).error, 'soon');
