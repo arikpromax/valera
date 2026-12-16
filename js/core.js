@@ -131,11 +131,11 @@
     photo: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.500" cy="10" r="1.600"/><path d="M3.500 17.500l5-4.500 3.500 3 4-4.500 4.500 4.500"/>',
     shield: '<path d="M12 2.500c2.600 1.700 5.300 2.500 8.500 2.700v6.300c0 5-3.500 8.300-8.500 10-5-1.700-8.500-5-8.500-10V5.200c3.200-.2 5.900-1 8.500-2.700z"/><path d="M8 12l3 3 5.200-5.800"/>', card: '<rect x="2" y="5" width="20" height="14" rx="1.500"/><path d="M2 9.500h20M5.500 15h4M15 15h3.500"/>',
     truck: '<path d="M4.500 17H3V6h12v11H9.500M15 9.500h3.800l2.700 3.500v4h-2M14.500 17H15"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/><path d="M1 9h4M1 12h3"/>', award: '<circle cx="12" cy="9" r="6"/><path d="M8.500 14L7 21.500l5-2.500 5 2.500-1.500-7.500"/>',
-    gavel: '<path d="M13.200 3.200l7 7M11 5.400l7 7M12.100 4.300l-5 5 5.800 5.800 5-5M10 12.200L3.600 18.600a1.500 1.500 0 002.100 2.100L12 14.300M13 21h8"/>',
+    gavel: '<g transform="translate(9.400 8.400) rotate(-45)"><path d="M-3.600-2.600h7.200v5.200h-7.200z"/><path d="M-5.900-3.900h2.300v7.800h-2.300zM3.600-3.900h2.300v7.800h-2.300z" fill="currentColor"/><path d="M-1.100 2.600h2.200v11.200a1.100 1.100 0 01-2.200 0z"/></g><path d="M2.500 21.500h11M4.500 18.700h7"/>',
     pen: '<path d="M3.500 20.500l1.800-7.200L14 5.800l4.200 4.200-7.500 8.700zM3.500 20.500l6-6M14 5.800l2-2.600 5 5-2.800 1.800"/><circle cx="10.500" cy="13.500" r="1.300"/>',
     printer: '<path d="M7 8V3h10v5M7 17H4a1.500 1.500 0 01-1.500-1.500v-6A1.500 1.500 0 014 8h16a1.500 1.500 0 011.500 1.500v6A1.500 1.500 0 0120 17h-3"/><path d="M7 13.500h10V21H7zM17.500 10.800h1"/>',
     filter: '<path d="M3 6.500h18M6.500 12h11M10 17.500h4"/>',
-    home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500V20h4.500v-6h4v6h4.500V9.500"/>', grid: '<rect x="3.500" y="3.500" width="7" height="7" rx="1"/><rect x="13.500" y="3.500" width="7" height="7" rx="1"/><rect x="3.500" y="13.500" width="7" height="7" rx="1"/><rect x="13.500" y="13.500" width="7" height="7" rx="1"/>',
+    home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500V20h4.500v-6h4v6h4.500V9.500"/>',
     box: '<path d="M3 7.500L12 3l9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9"/>', chat: '<path d="M3 5h18v12H10l-5 4v-4H3z"/>'
   };
   var icon = function (n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || ICON.check) + '</svg>'; };
@@ -173,15 +173,15 @@
 
   var tel = function (p) { return 'tel:+' + String(p).replace(/\D/g, '').replace(/^0/, '380'); };
   function header() {
-    var h = $('#top'), page = document.body.dataset.nav || '', me = Z.state && Z.state.me, ser = list('series').slice(0, 8), svc = list('services');
+    var h = $('#top'), page = document.body.dataset.nav || '', me = Z.state && Z.state.me, svc = list('services');
     var item = function (p, name, sub) {
       return '<li class="' + (sub.length ? 'has' : '') + '"><a href="' + p + '.html"' + (p === page ? ' aria-current="page"' : '') + '>' + name + (sub.length ? icon('down') : '') + '</a>' +
         (sub.length ? '<ul>' + sub.map(function (s) { return '<li><a href="' + s[0] + '">' + esc(s[1]) + '</a></li>'; }).join('') + '</ul>' : '') + '</li>';
     };
     var html = '<div class="wrap top"><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand') || 'Luterra') + '"></a>' +
-      '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('serii', 'Каталог', ser.length ? ser.map(function (s) { return ['seriia.html?id=' + s.id, s.title]; }).concat([['serii.html', 'Усі випуски']]) : []) + item('aukcion', 'Аукціон', []) +
+      '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('index', 'Головна', []) + item('aukcion', 'Аукціон', []) +
       item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
-      '<form class="search" action="serii.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(page === 'serii' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
+      '<form class="search" action="index.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(document.body.dataset.page === 'home' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
       '<div class="tools"><button class="find" type="button" aria-label="Пошук" aria-expanded="false">' + icon('search') + '</button><a class="tools__me" href="kabinet.html#profil" aria-label="' + (me ? 'Кабінет: ' + esc(me.first) : 'Увійти') + '" title="' + (me ? esc(me.first + ' ' + me.last) : 'Увійти') + '">' + icon('user') + '</a>' +
       '<a href="kabinet.html#zamovlennia" aria-label="Мої замовлення" title="Мої замовлення">' + icon('cart') + (me && me.wait ? '<b>' + me.wait + '</b>' : '') + '</a>' +
       '<button class="burger" type="button" aria-label="Меню" aria-controls="nav" aria-expanded="false">' + icon('menu') + '</button></div></div>';
@@ -198,9 +198,9 @@
   // нижнє меню: лише на телефоні
   function bar() {
     var p = document.body.dataset.page, n = document.body.dataset.nav, b = $('#bar') || document.body.appendChild(Object.assign(document.createElement('nav'), { id: 'bar' }));
-    var cur = p === 'home' ? 'index' : p === 'kabinet' || p === 'zamovlennia' ? 'kabinet' : n;
+    var cur = p === 'kabinet' || p === 'zamovlennia' ? 'kabinet' : n;
     b.setAttribute('aria-label', 'Швидке меню');
-    b.innerHTML = [['index', 'Головна', 'home'], ['serii', 'Каталог', 'grid'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
+    b.innerHTML = [['index', 'Головна', 'home'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
       return '<a href="' + i[0] + '.html"' + (i[0] === cur ? ' aria-current="page"' : '') + '>' + icon(i[2]) + i[1] + '</a>';
     }).join('');
   }
@@ -209,7 +209,7 @@
     var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
     $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
-      '<nav aria-label="Нижнє меню"><a href="serii.html">Каталог</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
+      '<nav aria-label="Нижнє меню"><a href="index.html">Головна</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
       '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a></nav>' +
       '<div>' + soc.map(function (s) { return '<a href="' + esc(T(s[0])) + '" rel="noopener">' + s[1] + '</a>'; }).join('') + (T('address') ? '<p>' + esc(T('address')) + '</p>' : '') + (T('seller') ? '<div class="foot__seller">' + paras(T('seller')) + '</div>' : '') + '</div></div>';
   }
@@ -228,7 +228,7 @@
       header(); footer();
       var name = page.title ? page.title() : ''; document.title = (name ? name + ' | ' : '') + T('brand');
       page.draw($('#page')); loop.fn = page.live ? page.live.bind(page) : null; if (page.live) page.live(); tick(); tickState();
-      if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); }
+      if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView({ behavior: 'instant' }); }
     });
   }
 
