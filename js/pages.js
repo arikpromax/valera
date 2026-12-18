@@ -20,31 +20,39 @@
   }
 
   /* ---------- мапа номерів: увесь тираж, клітинка за клітинкою ---------- */
-  var soldBy = {};
-  function loadSold(s) { return Z.api('zn_numbers', { p_slug: 'znachky', p_series: s.id }).then(function (r) { if (r.ok) soldBy[s.id] = r.sold; }); }
+  var reg = {}; // реєстр номерів значка: продані, музейні, постійні, чи відкладені сотні
+  function loadSold(s) { return Z.api('zn_numbers', { p_slug: 'znachky', p_series: s.id }).then(function (r) { if (r && r.ok) reg[s.id] = r; }); }
+  var WALL = { lot: ', на аукціоні', sold: ', продано', mus: ', музейний фонд', set: ', у повному наборі після серії', keep: ', чекає на постійного власника', '': ', вільний' };
   function wall(s) {
     if (!s || s.run < 1 || s.run > 3000) return '';
-    var sold = {}, lot = {}; (soldBy[s.id] || []).forEach(function (n) { sold[n] = 1; });
+    var R = reg[s.id] || {}, has = function (a) { var o = {}; (a || []).forEach(function (n) { o[n] = 1; }); return o; };
+    var sold = has(R.sold), kept = has(R.kept), mus = has(R.museum), lot = {};
     Z.lotsOf(s.id).forEach(function (l) { lot[l.num] = l; });
     var out = ''; for (var n = 1; n <= s.run; n++) {
-      out += lot[n] ? '<a href="' + Z.lotUrl(lot[n]) + '" class="n n--lot' + (Z.isOpen(lot[n]) ? '' : ' n--past') + '" data-n="' + n + '">' + Z.pad(n, s.run) + '</a>' : '<i class="n' + (sold[n] ? ' n--sold' : '') + '" data-n="' + n + '"></i>';
+      if (lot[n]) { out += '<a href="' + Z.lotUrl(lot[n]) + '" class="n n--lot' + (Z.isOpen(lot[n]) ? '' : ' n--past') + '" data-n="' + n + '" data-k="lot">' + Z.pad(n, s.run) + '</a>'; continue; }
+      var k = sold[n] ? 'sold' : mus[n] ? 'mus' : R.hundreds && n % 100 === 0 ? 'set' : kept[n] ? 'keep' : '';
+      out += '<i class="n' + (k ? ' n--' + k : '') + '" data-n="' + n + '" data-k="' + k + '"></i>';
     }
     return out;
   }
   function wallBox(s) {
-    return '<div class="wall-box"><p class="wall-cap" aria-live="off"><span class="key">Вільний</span><span class="key key--sold">Продано</span><span class="key key--lot">Аукціон</span><output></output></p>' +
+    var R = reg[s.id] || {}, keys = [['', 'Вільний'], ['sold', 'Продано'], ['lot', 'Аукціон']];
+    if ((R.museum || []).some(function (n) { return n <= s.run; })) keys.push(['mus', 'Музейний фонд']);
+    if (R.hundreds && s.run >= 100) keys.push(['set', 'Сотні: у повний набір']);
+    if ((R.kept || []).length) keys.push(['keep', 'Постійний номер']);
+    return '<div class="wall-box"><p class="wall-cap" aria-live="off">' + keys.map(function (k) { return '<span class="key' + (k[0] ? ' key--' + k[0] : '') + '">' + k[1] + '</span>'; }).join('') + '<output></output></p>' +
       '<div class="wall" data-series="' + s.id + '">' + wall(s) + '</div></div>';
   }
   function wireWall(root) {
     root.addEventListener('pointerover', function (e) {
       var c = e.target.closest('.n'); if (!c) return;
       var s = findSeries(c.parentNode.dataset.series);
-      $('output', c.closest('.wall-box')).textContent = '№ ' + Z.no(c.dataset.n, s.run) + (c.classList.contains('n--lot') ? ', на аукціоні' : c.classList.contains('n--sold') ? ', продано' : ', вільний');
+      $('output', c.closest('.wall-box')).textContent = '№ ' + Z.no(c.dataset.n, s.run) + WALL[c.dataset.k || ''];
     });
   }
 
   /* ---------- головна ---------- */
-  var STATE = { open: 'В наявності', soon: 'Незабаром', plan: 'Незабаром', sold: 'Розкуплено', closed: 'Завершено' };
+  var STATE = { open: 'В наявності', soon: 'Незабаром', plan: 'Незабаром', sold: 'Розкуплено', closed: 'Завершено', set: 'Аукціон' };
   var lineHead = function (title, link) { return '<div class="lh"><h2>' + esc(title) + '</h2><i></i>' + (link || '') + '</div>'; };
   // куди веде плитка: сторінка або перша послуга з таким кодом
   function target(v) {
@@ -52,11 +60,11 @@
     return !v || v === 'serii' ? '#katalog' : /^[a-z-]+$/.test(v) ? v + '.html' : '#katalog'; // каталог — на цій самій сторінці
   }
   // купити з картки або зі сторінки випуску: значок одразу відкладається, далі оплата
-  function buy(id, b) {
+  function buy(id, b, num) {
     if (!Z.state.me) return Z.login();
     if (Z.state.verify && !Z.state.me.verified) { location.href = 'kabinet.html#profil'; return; }
     b.disabled = true;
-    Z.my('zn_buy', { p_series: id }).then(function (r) {
+    Z.my('zn_buy', num ? { p_series: id, p_num: num } : { p_series: id }).then(function (r) {
       if (r.ok || r.error === 'already') { location.href = 'zamovlennia.html?ref=' + r.ref + (r.ok ? '&new=1' : ''); return; }
       b.disabled = false; Z.say(Z.message(r), true); Z.refresh();
     });
@@ -96,7 +104,7 @@
   }
 
   /* ---------- каталог на головній: вкладки тем, рядок із фільтрами й квадратні картки ---------- */
-  var SALE = { open: 'Можна купити', soon: 'Незабаром', over: 'Розкуплено або завершено' }, SALE_OF = { open: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over' };
+  var SALE = { open: 'Можна купити', soon: 'Незабаром', over: 'Розкуплено або завершено' }, SALE_OF = { open: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over', set: '' };
   var shop = {
     mount: function (root) {
       var self = this, w = this.w = Z.q('q').trim().toLowerCase();
@@ -145,7 +153,7 @@
     },
     live: function () {
       var f = this.f, w = this.w, themes = this.values('theme'), base = this.pick('theme'), seg = $('#themes');
-      var rank = { open: 0, soon: 1, plan: 2, sold: 3, closed: 4 }, by = { first: function (a, b) { return rank[a.state] - rank[b.state]; }, low: function (a, b) { return a.price - b.price; }, high: function (a, b) { return b.price - a.price; } }[this.sort];
+      var rank = { open: 0, soon: 1, plan: 2, set: 2, sold: 3, closed: 4 }, by = { first: function (a, b) { return rank[a.state] - rank[b.state]; }, low: function (a, b) { return a.price - b.price; }, high: function (a, b) { return b.price - a.price; } }[this.sort];
       seg.hidden = !themes.length;
       put(seg, [''].concat(themes).map(function (t) { return '<button type="button" data-v="' + esc(t) + '" aria-pressed="' + (f.theme === t) + '">' + esc(t || 'Усі') + '<i>' + base.filter(function (s) { return !t || s.x.theme === t; }).length + '</i></button>'; }).join(''));
       var a = this.pick().sort(by), on = (f.metal ? 1 : 0) + (f.state ? 1 : 0), b = $('#fopen b');
@@ -154,8 +162,8 @@
       $('#count').textContent = Z.plural(a.length, 'випуск', 'випуски', 'випусків');
       put('#act', [['metal', f.metal], ['state', SALE[f.state]]].filter(function (x) { return x[1]; }).map(function (x) { return '<button type="button" data-k="' + x[0] + '">' + esc(x[1]) + icon('x') + '</button>'; }).join(''));
       put('#cards', a.map(function (s) {
-        return '<article class="tile"><span class="tile__pic"><span class="badge badge--' + s.state + '">' + STATE[s.state] + '</span>' + Z.pic(s.image, s.title) + '</span>' +
-          '<span class="tile__k">' + esc(line(s)) + '</span><h3><a href="' + Z.serUrl(s) + '">' + esc(s.title) + '</a></h3><div class="tile__b">' + (s.price ? '<b>' + money(s.price) + '</b>' : '<span class="mute">Ціну оголосимо</span>') +
+        return '<article class="tile"><span class="tile__pic"><span class="badge badge--' + s.state + '">' + (s.pre && s.state === 'open' ? 'Передзамовлення' : STATE[s.state]) + '</span>' + Z.pic(s.image, s.title) + '</span>' +
+          '<span class="tile__k">' + esc(line(s)) + '</span><h3><a href="' + Z.serUrl(s) + '">' + esc(s.title) + '</a></h3><div class="tile__b">' + (s.set ? '<span class="mute">Лише на аукціоні</span>' : s.price ? '<b>' + money(s.price) + '</b>' : '<span class="mute">Ціну оголосимо</span>') +
           (s.mine ? '<a class="tile__go tile__go--mine" href="zamovlennia.html?ref=' + s.mine + '" title="Ви вже придбали" aria-label="Ви вже придбали: ' + esc(s.title) + '">' + icon('check') + '</a>' : s.state === 'open' ? '<button type="button" class="tile__go" data-buy="' + s.id + '" title="Додати в кошик" aria-label="Додати в кошик: ' + esc(s.title) + '">' + icon('cart') + '</button>' : '') + '</div></article>';
       }).join('') || '<p class="empty">' + (w ? 'Серед випусків нічого не знайдено.' : 'За цими умовами випусків немає.') + '</p>');
     }
@@ -173,12 +181,28 @@
       root.innerHTML = '<div class="wrap prod prod--item"><div class="prod__col"><div class="prod__pic"><div class="prod__main">' + Z.pic(s.image, s.title) + '</div>' +
         (main.length > 1 ? '<div class="thumbs">' + main.map(function (u, i) { return '<button type="button" data-u="' + esc(u) + '" aria-label="Фото ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>'; }).join('') + '</div>' : '') + '</div>' +
         '<div class="prod__about"><div class="prod__text">' + Z.paras(s.text) + '</div><dl class="spec">' + spec.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl></div></div>' +
-        '<div class="prod__col"><div class="prod__info"><p class="crumbs"><a href="index.html#katalog">' + esc(s.x.theme || 'Усі випуски') + '</a></p><h1>' + esc(s.title) + '</h1><div id="buy" class="buy"></div></div>' +
+        '<div class="prod__col"><div class="prod__info"><p class="crumbs"><a href="index.html#katalog">' + esc(s.x.theme || 'Усі випуски') + '</a></p><h1>' + esc(s.title) + '</h1><div id="buy" class="buy"></div><div id="pick"></div></div>' +
         '<section class="bids" id="auc" aria-labelledby="auch"><h2 id="auch">Номери з аукціону</h2><div class="bids__p">' + Z.paras(T('lots_text')) + '</div><div id="lots"></div></section></div></div>' +
         '<section class="wrap sec" id="numbers"><div class="sec__h"><h2>' + esc(T('numbers_title')) + '</h2><div>' + Z.paras(T('numbers_text')) + '</div></div><div id="wall"></div></section>';
       $$('.thumbs button', root).forEach(function (b) { b.addEventListener('click', function () { $('.prod__main').innerHTML = Z.pic(b.dataset.u, s.title); }); });
-      if (s.run > 0 && s.run <= 3000) { wireWall($('#wall')); loadSold(s).then(function () { $('#wall').innerHTML = wallBox(findSeries(s.id)); }); } else $('#numbers').remove();
+      if (s.run > 0 && s.run <= 3000 && !s.set) { wireWall($('#wall')); loadSold(s).then(function () { $('#wall').innerHTML = wallBox(findSeries(s.id)); }); } else $('#numbers').remove();
       $('#buy').addEventListener('click', function (e) { var b = e.target.closest('[data-do="buy"]'); if (b) buy(self.id, b); });
+      var pick = $('#pick');
+      pick.addEventListener('click', function (e) {
+        var x = findSeries(self.id);
+        if (e.target.closest('[data-do="pick"]')) {
+          pick.innerHTML = '<form class="pickf" novalidate><label class="fld">Ваш номер, від 1 до ' + x.run + '<input name="n" inputmode="numeric" autocomplete="off" placeholder="' + Z.pad(x.run > 24 ? 24 : 1, x.run) + '"></label>' +
+            '<div class="pickf__b"><button class="btn" type="submit">Купити за ' + money(x.price + Z.state.pick) + '</button><button class="btn btn--line" type="button" data-do="unpick">Скасувати</button></div>' +
+            '<p class="buy__n">Дата народження, номер групи, рік випуску. Музейні й аукціонні номери, сотні та вже продані не обираються: сайт скаже одразу.</p></form>';
+          $('input', pick).focus();
+        }
+        if (e.target.closest('[data-do="unpick"]')) { pick.dataset.html = ''; self.live(); }
+      });
+      pick.addEventListener('submit', function (e) {
+        e.preventDefault(); var x = findSeries(self.id), v = Number(($('input', pick).value || '').replace(/\D/g, ''));
+        if (!(v >= 1 && v <= x.run)) { Z.say('Вкажіть номер від 1 до ' + x.run + '.', true); return; }
+        buy(self.id, $('button[type=submit]', pick), v);
+      });
       // клік по золотій клітинці мапи відкриває цей номер тут же, без перезавантаження
       $('#numbers') && $('#numbers').addEventListener('click', function (e) { var a = e.target.closest('.n--lot'); if (a) { e.preventDefault(); bidding.open(Number(new URL(a.href).searchParams.get('lot')), true); } });
       bidding.mount($('#lots'), s);
@@ -186,15 +210,26 @@
     },
     live: function () {
       var s = this.id && findSeries(this.id); if (!s) return;
-      var me = Z.state.me, btn, note = [];
+      var me = Z.state.me, btn, note = [], k = s.keep, kn = k && Z.pad(k.num, s.run);
+      if (s.set) { // повний набір: лише торги, без «Купити»
+        var part = Z.seriesAll().filter(function (x) { return !x.set && s.x.theme && x.x.theme === s.x.theme; });
+        put('#buy', '<p class="price"><span class="price__no">Лише на аукціоні</span></p><p class="buy__n">Повний набір: усі значки серії «' + esc(s.x.theme || '') + '» з однаковим номером, у дерев\'яному футлярі. Номери набору торгуються нижче.</p>' +
+          (part.length ? '<ul class="set-list">' + part.map(function (x) { return '<li><a href="' + Z.serUrl(x) + '">' + esc(x.title) + '</a></li>'; }).join('') + '</ul>' : ''));
+        put('#pick', ''); bidding.live(); return;
+      }
       if (s.mine) { btn = '<a class="btn btn--big" href="zamovlennia.html?ref=' + s.mine + '">Ви вже придбали цей значок</a>'; note.push('Торгуватися за номери можна й далі.'); }
       else if (s.state === 'closed' || s.state === 'sold') btn = '<button class="btn btn--big" disabled>' + stock(s) + '</button>';
       else if (s.state === 'plan') { btn = '<button class="btn btn--big" disabled>Дату старту оголосимо</button>'; if (!me) note.push('<a href="kabinet.html?reg=1">Зареєструйтесь заздалегідь</a>, щоб у день старту лишалось тільки натиснути «Купити».'); }
       else if (s.state === 'soon') { btn = '<p class="count">До старту ' + Z.until(s.starts) + '</p><button class="btn btn--big" disabled>Старт ' + Z.when(s.starts) + '</button>'; note.push(me ? (me.verified || !Z.state.verify ? 'Ваш профіль готовий, чекаємо старту.' : 'Встигніть <a href="kabinet.html#profil">підтвердити особу</a> до старту.') : '<a href="kabinet.html?reg=1">Зареєструйтесь заздалегідь</a>: це робиться один раз.'); }
       else if (!me) { btn = '<button class="btn btn--big" data-do="buy">Увійти, щоб купити</button>'; note.push('Один такий значок в одні руки. Номер випаде випадково.'); }
       else if (Z.state.verify && !me.verified) { btn = '<a class="btn btn--big" href="kabinet.html#profil">Підтвердити особу</a>'; note.push('Купити можуть лише підтверджені покупці. Це робиться один раз.'); }
-      else { btn = '<button class="btn btn--big" data-do="buy">Купити</button>'; note.push('Один такий значок в одні руки. Номер випаде випадково.'); }
+      else { btn = '<button class="btn btn--big" data-do="buy">' + (k ? 'Купити свій № ' + kn : 'Купити') + '</button>'; note.push(k ? 'Цей номер закріплений за вами з першого значка серії.' : 'Один такий значок в одні руки. Номер випаде випадково.'); }
+      if (k && !s.mine && s.state !== 'closed' && s.state !== 'sold') note.unshift('Ваш постійний № ' + Z.no(k.num, s.run) + ' чекає на вас до ' + Z.when(k.until) + '.');
+      if (s.pre && !s.mine && s.state !== 'closed') note.push('Передзамовлення: відправимо ' + esc(s.pre) + '.');
       put('#buy', '<p class="price">' + (s.price ? money(s.price) : '<span class="price__no">Ціну оголосимо</span>') + '</p>' + (s.state === 'open' || s.state === 'sold' ? '<p class="left"><span class="bar"><i style="width:' + (s.total ? Math.round((s.total - s.left) / s.total * 100) : 0) + '%"></i></span>' + stock(s) + '</p>' : '') + btn + note.map(function (n) { return '<p class="buy__n">' + n + '</p>'; }).join(''));
+      // свій номер за доплату: форма живе в #pick, тож оновлення залишку її не стирає
+      var canPick = Z.state.pick > 0 && s.state === 'open' && !s.mine && me && (me.verified || !Z.state.verify);
+      put('#pick', canPick ? '<button type="button" class="pick-l" data-do="pick">Обрати свій номер за +' + money(Z.state.pick) + '</button>' : '');
       bidding.live();
     }
   };
@@ -438,7 +473,7 @@
         var ttl = function (id) { var s = findSeries(id); return s ? s.title : ''; }, run = function (id) { var s = findSeries(id); return s ? s.run : 1000; };
         var view = {
           zamovlennia: r.orders.map(function (o) {
-            return '<a class="line" href="zamovlennia.html?ref=' + o.ref + '"><span class="line__n">' + (o.num ? '№ ' + Z.no(o.num, run(o.series)) : '№ ?') + '</span><span class="line__t"><b>' + esc(o.title) + '</b><small>' + (o.kind === 'lot' ? 'Аукціон, ' : '') + o.ref + ' від ' + Z.day(o.created_at) + '</small></span><span class="line__s">' + (o.status === 'cancelled' ? WHY[o.reason] || OST.cancelled : OST[o.status]) + (o.status === 'wait' ? '<small>лишилось ' + Z.until(o.pay_until) + '</small>' : '') + '</span><b class="line__p">' + money(o.amount) + '</b></a>';
+            return '<a class="line" href="zamovlennia.html?ref=' + o.ref + '"><span class="line__n">' + (o.num ? '№ ' + Z.no(o.num, run(o.series)) : '№ ?') + '</span><span class="line__t"><b>' + esc(o.title) + '</b><small>' + (o.kind === 'lot' ? 'Аукціон, ' : o.how === 'keep' ? 'Постійний номер, ' : o.how === 'pick' ? 'Обраний номер, ' : '') + o.ref + ' від ' + Z.day(o.created_at) + '</small></span><span class="line__s">' + (o.status === 'cancelled' ? WHY[o.reason] || OST.cancelled : OST[o.status]) + (o.status === 'wait' ? '<small>лишилось ' + Z.until(o.pay_until) + '</small>' : '') + '</span><b class="line__p">' + money(o.amount) + '</b></a>';
           }).join('') || '<p class="empty">Замовлень ще немає. <a href="index.html#katalog">До випусків</a></p>',
           stavky: r.bids.map(function (b) {
             return '<a class="line" href="' + Z.lotUrl({ id: b.lot, series: b.series }) + '"><span class="line__n line__n--lot">' + Z.no(b.num, run(b.series)) + '</span><span class="line__t"><b>' + esc(ttl(b.series)) + '</b><small>Ваша ставка ' + money(b.my) + '</small></span><span class="line__s">' + (b.status === 'open' ? (b.lead ? 'Ваша найвища' : 'Перебили') + '<small>' + Z.until(b.ends_at) + '</small>' : b.lead && b.status !== 'unsold' ? 'Ви виграли' : 'Завершено') + '</span><b class="line__p">' + money(b.price) + '</b></a>';
@@ -448,7 +483,9 @@
           }).join('') || '<p class="empty">Заявок на послуги ще немає. <a href="poslugy.html">Порахувати ціну</a></p>',
           profil: '<div class="prof"><div class="verif' + (me.verified ? ' verif--ok' : '') + '"><h2>' + (me.verified ? icon('check') + 'Особу підтверджено' : 'Особу ще не підтверджено') + '</h2>' + (me.verified ? '<p>Можна купувати значки й торгуватися. ПІБ змінити не можна: на нього приходить посилка.</p>' : Z.paras(T('verify_text')) + '<button class="btn" disabled>Підтвердити через Дію</button>') + '</div>' +
             (me.blocked ? '<p class="warn">Профіль заблоковано. Напишіть нам, якщо це помилка.</p>' : me.auction_blocked ? '<p class="warn">Участь в аукціонах закрито: виграний лот не було оплачено.</p>' : '') +
+            (r.keeps && r.keeps.length ? '<div class="keeps"><h2>Постійні номери</h2><p>Ці номери чекають на вас на старті кожного наступного значка серії.</p><ul>' + r.keeps.map(function (k) { return '<li><span>' + esc(k.theme) + '</span><b>№ ' + Z.no(k.num, k.run) + '</b></li>'; }).join('') + '</ul></div>' : '') +
             '<form id="prof" novalidate><h2>Ваші дані</h2><div class="two">' + [['last', 'Прізвище'], ['first', 'Імʼя'], ['middle', 'По батькові']].map(function (f) { return '<label class="fld">' + f[1] + '<input name="' + f[0] + '" value="' + esc(me[f[0]]) + '"' + (me.verified ? ' readonly' : '') + '></label>'; }).join('') + '<label class="fld">Телефон<input name="phone" type="tel" value="+' + esc(me.phone) + '"></label></div><p class="mute">Пошта для входу: ' + esc(me.email) + '</p><button class="btn" type="submit">Зберегти</button></form>' +
+            '<label class="news"><input type="checkbox" id="news"' + (me.news ? ' checked' : '') + '> Повідомляти листом про нові випуски</label>' +
             '<form id="pass" novalidate><h2>Змінити пароль</h2><div class="two"><label class="fld">Теперішній<input name="password" type="password" autocomplete="current-password"></label><label class="fld">Новий<input name="new_password" type="password" autocomplete="new-password"><small>Щонайменше 8 знаків</small></label></div><button class="btn btn--line" type="submit">Змінити</button></form></div>'
         };
         self.root.innerHTML = '<div class="wrap cabin"><div class="cabin__h"><h1>' + esc(me.first + ' ' + me.last) + '</h1><button class="btn btn--line" id="out" type="button">Вийти</button></div>' +
@@ -460,7 +497,31 @@
           var f = $(id); if (f) f.addEventListener('submit', function (e) { e.preventDefault(); var v = {}; $$('input', f).forEach(function (i) { v[i.name] = i.value; }); Z.my('zn_profile', { p_data: v }).then(function (x) { Z.say(x.ok ? okText : x.error === 'login' ? 'Теперішній пароль не збігається.' : Z.message(x), !x.ok); if (x.ok) { Z.refresh(); if (id === '#pass') f.reset(); } }); });
         };
         save('#prof', 'Збережено.'); save('#pass', 'Пароль змінено.');
+        var nw = $('#news'); if (nw) nw.addEventListener('change', function () { Z.my('zn_profile', { p_data: { news: nw.checked } }).then(function (x) { Z.say(x.ok ? (nw.checked ? 'Повідомлятимемо про нові випуски.' : 'Більше не повідомлятимемо.') : Z.message(x), !x.ok); }); });
         window.onhashchange = function () { self.inside(); };
+      });
+    }
+  };
+
+  /* ---------- перевірка справжності за кодом із QR ---------- */
+  var CHK = { owned: ['В колекції', 'Значок продано, він у колекції власника.'], museum: ['Музейний фонд', 'Цей номер зберігається в музейному фонді й не продається.'],
+    sale: ['Ще не продано', 'Номер ще в продажу на сайті.'], lot: ['На аукціоні', 'Цей номер продається на аукціоні.'], set: ['Для повного набору', 'Цей номер увійде в повний набір серії.'],
+    kept: ['Чекає на власника', 'Номер закріплений за постійним власником.'], none: ['Без статусу', ''] };
+  P.perevirka = {
+    title: function () { return 'Перевірка справжності'; },
+    draw: function (root) {
+      var k = Z.q('k').trim();
+      root.innerHTML = '<div class="wrap check"><h1>Перевірка справжності</h1><p class="lead">Наведіть камеру телефона на QR-код на блістері чи сертифікаті або впишіть код, надрукований під ним.</p>' +
+        '<form id="chk" class="chk-f" novalidate><label class="fld">Код<input name="k" value="' + esc(k) + '" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7K3M Q9XT 2HPA"></label><button class="btn" type="submit">Перевірити</button></form><div id="res" aria-live="polite"></div></div>';
+      $('#chk').addEventListener('submit', function (e) { e.preventDefault(); var v = $('#chk input').value.replace(/[^0-9a-z]/gi, ''); if (v) location.href = 'perevirka.html?k=' + encodeURIComponent(v.toUpperCase()); });
+      if (!k) return;
+      $('#res').innerHTML = '<p class="mute">Перевіряю…</p>';
+      Z.api('zn_check', { p_slug: 'znachky', p_code: k }).then(function (r) {
+        if (!r.ok) { $('#res').innerHTML = '<p class="warn">' + (r.error === 'code' ? 'Такого коду в нашому реєстрі немає. Перевірте, чи правильно вписано. Якщо код точно з вашого значка, <a href="pro-nas.html">напишіть нам</a>.' : esc(Z.message(r))) + '</p>'; return; }
+        var x = r.extra || {}, st = CHK[r.status] || CHK.none, spec = [['Серія', line({ x: x })], ['Метал', x.metal], ['Емаль', x.enamel], ['Покриття', x.finish], ['Розмір', x.size], ['Рік', x.year]].filter(function (q) { return q[1]; });
+        $('#res').innerHTML = '<article class="cert"><div class="cert__pic">' + Z.pic(r.image, r.title) + '</div><div class="cert__b"><p class="ok">' + icon('check') + 'Справжній значок ' + esc(T('brand')) + '</p>' +
+          '<h2>' + esc(r.title) + '</h2><p class="cert__no">№ ' + Z.no(r.num, r.run) + '</p><p><span class="badge badge--' + r.status + '">' + st[0] + '</span> ' + st[1] + '</p>' +
+          '<dl class="spec">' + spec.map(function (q) { return '<div><dt>' + q[0] + '</dt><dd>' + esc(q[1]) + '</dd></div>'; }).join('') + '</dl><a href="seriia.html?id=' + r.series + '">Сторінка значка</a></div></article>';
       });
     }
   };

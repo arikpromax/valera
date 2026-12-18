@@ -45,6 +45,7 @@
 
   /* ---------- база ---------- */
   var ERR = {
+    pick: 'Вибір номера зараз недоступний.', taken: 'Цей номер уже зайнятий або не продається. Оберіть інший.', code: 'Такого коду немає.',
     net: 'Немає звʼязку. Перевірте інтернет і спробуйте ще раз.', auth: 'Спершу увійдіть у кабінет.', verify: 'Спершу підтвердьте особу в кабінеті.',
     blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цього значка завершено.',
     soldout: 'Тираж розкуплено.', already: 'Ви вже придбали цей значок.', series: 'Цей значок зараз купити не можна.',
@@ -92,8 +93,9 @@
   // значок для показу: картка з адмінки + живий залишок. Серія, до якої він належить, — x.theme
   function seriesAll() {
     return list('series').map(function (i) {
-      var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0 };
-      s.state = l.closed ? 'closed' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? 'sold' : 'open';
+      var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0,
+        set: on(i.extra.set), keep: l.keep || null, pre: String(i.extra.preorder || '').trim() }; // set: повний набір серії, keep: постійний номер покупця
+      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? 'sold' : 'open';
       return s;
     });
   }
@@ -211,7 +213,7 @@
     $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
       '<nav aria-label="Нижнє меню"><a href="index.html">Головна</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
-      '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a></nav>' +
+      '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a><a href="perevirka.html">Перевірка справжності</a></nav>' +
       '<div>' + soc.map(function (s) { return '<a href="' + esc(T(s[0])) + '" rel="noopener">' + s[1] + '</a>'; }).join('') + (T('address') ? '<p>' + esc(T('address')) + '</p>' : '') + (T('seller') ? '<div class="foot__seller">' + paras(T('seller')) + '</div>' : '') + '</div></div>';
   }
 
@@ -227,7 +229,7 @@
       }
       takeContent(r[0]); store.set(CACHE, JSON.stringify({ texts: r[0].texts, items: [] }));
       header(); footer();
-      var name = page.title ? page.title() : ''; document.title = (name ? name + ' | ' : '') + T('brand');
+      var name = page.title ? page.title() : ''; if (name) document.title = name + ' | ' + T('brand'); // головна лишає свою назву з HTML
       page.draw($('#page')); loop.fn = page.live ? page.live.bind(page) : null; if (page.live) page.live(); tick(); tickState();
       if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView({ behavior: 'instant' }); }
     });

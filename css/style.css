@@ -221,3 +221,31 @@ select { border: 1px solid var(--rule); border-radius: 2px; background: var(--wh
   .serv__side { margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad); border-inline: 0; } .filters label:not(.tick) { width: 100%; justify-content: space-between; } .track li { font-size: 14px; } .foot { gap: 24px; } .foot > div:first-child, .foot > div:last-child { grid-column: 1 / -1; } .foot a { padding: 7px 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- номери: музей, сотні, постійні; свій номер; перевірка справжності ---------- */
+.n--mus, .key--mus::before { background: var(--red); }
+.n--set, .key--set::before { background: repeating-linear-gradient(135deg, var(--gold) 0 2px, #efe3c8 2px 5px); }
+.n--keep, .key--keep::before { background: var(--gold-lt); box-shadow: inset 0 0 0 2px var(--gold); }
+.badge--set { background: var(--ink); border-color: var(--ink); color: #fff; }
+.badge--owned { background: #e7f6e4; border-color: #d3ecce; color: #1d4420; } .badge--museum { background: #f6e3e2; border-color: #ecc9c7; color: var(--red); }
+#pick:empty { display: none; } #pick { margin-top: 12px; }
+.pick-l { background: none; border: 0; padding: 0; font: inherit; color: var(--gold-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pick-l:hover { color: var(--ink); }
+.pickf { display: grid; gap: 12px; border: 1px solid var(--line); background: var(--white); padding: 16px 18px; }
+.pickf input { font: 600 26px/1 var(--serif); letter-spacing: .04em; font-variant-numeric: lining-nums tabular-nums; max-width: 220px; }
+.pickf__b { display: flex; flex-wrap: wrap; gap: 10px; }
+.set-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.keeps { background: var(--white); border: 1px solid var(--line); padding: 22px 24px; } .keeps h2 { font-size: 25px; }
+.keeps ul { list-style: none; padding: 0; margin: 12px 0 0; } .keeps li { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 10px 0; }
+.keeps b { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.news { display: flex; align-items: center; gap: 10px; cursor: pointer; } .news input { width: 20px; height: 20px; accent-color: var(--ink); }
+.check { max-width: 900px; padding-block: 34px 64px; } .check .lead { color: var(--mute); max-width: 620px; }
+.chk-f { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 22px 0 30px; } .chk-f .fld { flex: 1 1 260px; }
+.chk-f input { font: 600 22px/1 var(--serif); letter-spacing: .1em; text-transform: uppercase; }
+.cert { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--gold); padding: 28px; }
+.cert__b { display: grid; gap: 12px; align-content: start; } .cert h2 { font-size: 30px; line-height: 1.15; }
+.cert__no { font: 600 40px/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+@media (max-width: 700px) {
+  .cert { grid-template-columns: 1fr; padding: 18px; gap: 18px; } .cert__pic { max-width: 240px; } .cert__no { font-size: 32px; }
+  .key--set::before, .key--keep::before, .key--mus::before { flex: none; }
+}

@@ -86,19 +86,19 @@ is('власник іншого сайту не бачить', (await call('zn_a
 is('власник іншого сайту не міняє', (await call('zn_admin', [site, 'lots_add', s1, {}], other)).error, 'access');
 
 const when = { starts_at: '2026-01-01T12:00', ends_at: '2099-01-01T12:00' };
-const add = await adm('lots_add', s1, { nums: [1, 7, 50, 7, 101], start: '1000', step: '100', ...when });
-is('лоти додано', [add.added, add.skipped], [3, [{ num: 101, why: 'немає в тиражі' }]]);
+const add = await adm('lots_add', s1, { nums: [1, 2, 7, 50, 7, 101, 100], start: '1000', step: '100', ...when });
+is('лоти додано, музейний і сотню не можна', [add.added, add.skipped], [3, [{ num: 1, why: 'музейний фонд' }, { num: 100, why: 'сотні йдуть у повний набір після серії' }, { num: 101, why: 'немає в тиражі' }]]);
 
 const crowd = []; for (let i = 0; i < 160; i++) crowd.push(await buyer());
 const t0 = Date.now();
 const res = await Promise.all(crowd.flatMap((b) => [call('zn_buy', [S, b.token, s1]), call('zn_buy', [S, b.token, s1])])); // кожен тисне двічі
 const ms = Date.now() - t0;
-is('продано рівно тираж без лотів', res.filter((r) => r.ok).length, 97);
+is('продано рівно тираж без лотів, музею й сотні', res.filter((r) => r.ok).length, 95);
 is('решті відповідь «розкуплено» або «вже є»', [...new Set(res.filter((r) => !r.ok).map((r) => r.error))].sort(), ['already', 'soldout']);
 const o = await sql(`select num, customer_id from zn_orders`);
-is('номери не повторюються', new Set(o.map((r) => r.num)).size, 97);
-is('у кожного один значок', new Set(o.map((r) => r.customer_id)).size, 97);
-is('лоти не потрапили в тираж', o.some((r) => [1, 7, 50].includes(r.num)), false);
+is('номери не повторюються', new Set(o.map((r) => r.num)).size, 95);
+is('у кожного один значок', new Set(o.map((r) => r.customer_id)).size, 95);
+is('лоти, музей і сотня не потрапили в тираж', o.some((r) => [1, 2, 7, 50, 100].includes(r.num)), false);
 
 const lucky = crowd[res.findIndex((r) => r.ok) >> 1], mine = (await call('zn_me', [S, lucky.token])).orders[0];
 is('номер до оплати сховано', mine.num, null);
@@ -115,7 +115,7 @@ is('номер відкрито після оплати', typeof (await call('zn
 is('оплачене покупець не скасує', (await call('zn_order', [S, first.token, fo.ref, 'cancel', {}])).error, 'late');
 await sql(`update zn_orders set pay_until = now() - interval '1 minute' where status = 'wait'`);
 await call('zn_state', [S, null]);
-is('прострочені повернулись у продаж', (await call('zn_state', [S, null])).series[0].left, 96);
+is('прострочені повернулись у продаж', (await call('zn_state', [S, null])).series[0].left, 94);
 is('за серію не блокуємо', (await sql(`select count(*)::int n from zn_customers where auction_blocked`))[0].n, 0);
 
 /* ---------- аукціон ---------- */
@@ -142,10 +142,10 @@ const pub = await call('zn_lot', [S, L.id, B.token]);
 is('імен на сайті немає', [pub.history[0].who, JSON.stringify(pub).includes('Тест')], [1, false]);
 is('своя ставка позначена', pub.history.map((x) => x.me), [false, false, true, false]);
 
-await sql(`update zn_lots set ends_at = now() - interval '1 second' where num in (1, 7)`);
+await sql(`update zn_lots set ends_at = now() - interval '1 second' where num in (2, 7)`);
 is('після кінця ставка не йде', (await bid(B, L, 5000)).error, 'ended');
 await call('zn_state', [S, null]);
-is('без ставок не продано', (await lot(1)).status, 'unsold'); L = await lot(7);
+is('без ставок не продано', (await lot(2)).status, 'unsold'); L = await lot(7);
 let w = (await sql(`select o.*, c.email from zn_orders o join zn_customers c on c.id = o.customer_id where lot_id = $1 order by o.id`, [L.id]));
 is('лот виграла найвища ставка', [L.status, w[0].email, w[0].amount], ['won', A.email, 1300]);
 is('від лота не відмовитись', (await call('zn_order', [S, A.token, w[0].ref, 'cancel', {}])).error, 'late');
@@ -160,11 +160,65 @@ w = (await sql(`select o.*, c.email, c.auction_blocked from zn_orders o join zn_
 is('далі третій, а другого не блокуємо', [w[2].email, w[2].amount, w[1].auction_blocked], [B.email, 1100, false]);
 is('лот оплачено', [(await adm('order_paid', w[2].id)).ok, (await lot(7)).status], [true, 'sold']);
 is('проданий лот не прибрати', (await adm('lot_cancel', L.id)).error, 'late');
-const L1 = await lot(1);
+const L1 = await lot(2);
 is('виставили вдруге', (await adm('lot_reopen', L1.id, { start: '500', step: '50', ...when })).ok, true);
-is('у новому колі ставки з нуля', [(await bid(B, L1, 500)).ok, (await lot(1)).round], [true, 2]);
+is('у новому колі ставки з нуля', [(await bid(B, L1, 500)).ok, (await lot(2)).round], [true, 2]);
 is('стартову після ставки не змінити', (await adm('lot_edit', L1.id, { start: '400', step: '50', ...when })).error, 'bids');
 is('викуплений номер на аукціон не йде', (await adm('lots_add', s1, { nums: [(await sql(`select num from zn_orders where id = $1`, [fo.id]))[0].num], start: '1', step: '1', ...when })).skipped[0].why, 'уже дістався покупцю');
+
+/* ---------- постійні номери, свій номер за доплату, повний набір ---------- */
+const X = (await sql(`select num from zn_orders where id = $1`, [fo.id]))[0].num; // first купив X у першому значку серії
+const kyivAgo = `to_char((now() - interval '1 hour') at time zone 'Europe/Kyiv', 'YYYY-MM-DD"T"HH24:MI')`;
+const s3 = (await sql(`insert into items (site_id, collection, title, price, extra) values ($1, 'series', 'Князь Святослав', '690',
+  jsonb_build_object('theme', 'Князі Київської Русі', 'no', '2', 'run', '100', 'starts_at', ${kyivAgo})) returning id`, [site]))[0].id;
+const st = async (tok) => (await call('zn_state', [S, tok])).series.find((x) => x.id === s3);
+is('постійний номер чекає на власника', (await st(first.token)).keep?.num, X);
+is('іншим його не видно як свій', (await st(A.token)).keep, null);
+is('на мапі він позначений', (await call('zn_numbers', [S, s3])).kept, [X]);
+is('у випадковий продаж не йде', (await sql(`select count(*)::int n from zn_pool($1) g where g = $2`, [s3, X]))[0].n, 0);
+is('на аукціон його не виставити', (await adm('lots_add', s3, { nums: [X], start: '1', step: '1', ...when })).skipped[0].why, 'постійний номер покупця');
+await sql(`update texts set value = '0' where site_id = $1 and key = 'keep_hours'`, [site]);
+is('0 годин: постійних номерів немає', (await call('zn_numbers', [S, s3])).kept, []);
+await sql(`update texts set value = '48' where site_id = $1 and key = 'keep_hours'`, [site]);
+const [D, E] = [await buyer(), await buyer()];
+is('чужий постійний номер не обрати', (await call('zn_buy', [S, D.token, s3, X])).error, 'taken');
+is('музейний не обрати', (await call('zn_buy', [S, D.token, s3, 1])).error, 'taken');
+is('сотню не обрати', (await call('zn_buy', [S, D.token, s3, 100])).error, 'taken');
+const free = X === 33 ? 34 : 33;
+const pk = await call('zn_buy', [S, D.token, s3, free]);
+const po = (await sql(`select num, amount, how, fee from zn_orders where ref = $1`, [pk.ref]))[0];
+is('свій номер за доплату', [pk.ok, po.num, po.amount, po.how, po.fee], [true, free, 890, 'pick', 200]);
+is('обраний номер видно до оплати', (await call('zn_me', [S, D.token])).orders[0].num, free);
+await sql(`update texts set value = '0' where site_id = $1 and key = 'pick_price'`, [site]);
+is('без доплати вибору немає', (await call('zn_buy', [S, E.token, s3, 44])).error, 'pick');
+await sql(`update texts set value = '200' where site_id = $1 and key = 'pick_price'`, [site]);
+const kb = await call('zn_buy', [S, first.token, s3]);
+const ko = (await sql(`select num, how, amount from zn_orders where ref = $1`, [kb.ref]))[0];
+is('власник отримав свій номер', [kb.ok, ko.num, ko.how, ko.amount], [true, X, 'keep', 690]);
+is('після покупки номер уже не тримаємо', (await call('zn_numbers', [S, s3])).kept, []);
+is('постійні номери в кабінеті', (await call('zn_me', [S, first.token])).keeps, [{ num: X, run: 100, theme: 'Князі Київської Русі' }]);
+is('підписка на новини', [(await call('zn_profile', [S, D.token, { news: true }])).ok, (await call('zn_me', [S, D.token])).me.news], [true, true]);
+
+const s4 = (await sql(`insert into items (site_id, collection, title, price, extra) values ($1, 'series', 'Повний набір', '5000',
+  '{"theme":"Князі Київської Русі","run":"100","set":"true","starts_at":"2026-01-01T12:00"}') returning id`, [site]))[0].id;
+is('набір не купити за ціною', (await call('zn_buy', [S, E.token, s4])).error, 'series');
+is('сотня йде на аукціон набору', (await adm('lots_add', s4, { nums: [100], start: '5000', step: '500', ...when })).added, 1);
+is('набір у стані сайту', (({ set, total, left }) => [set, total, left])((await call('zn_state', [S, null])).series.find((x) => x.id === s4)), [true, 0, 0]);
+
+/* ---------- QR-коди справжності ---------- */
+is('гість не робить кодів', (await call('zn_admin', [site, 'qr', s1, {}])).denied, '42501');
+is('чужий власник не робить кодів', (await call('zn_admin', [site, 'qr', s1, {}], other)).error, 'access');
+const qr = await adm('qr', s1), qr2 = await adm('qr', s1);
+is('код на кожен номер, вдруге ті самі', [qr.list.length, new Set(qr.list.map((x) => x.code)).size, qr.list.every((x) => /^[2-9A-HJ-NP-Z]{12}$/.test(x.code)), JSON.stringify(qr.list) === JSON.stringify(qr2.list)], [100, 100, true, true]);
+const stOf = (n) => qr.list.find((x) => x.num === n).status;
+is('стан номерів', [stOf(X), stOf(1), stOf(100), stOf(50)], ['owned', 'museum', 'set', 'lot']);
+const ck = await call('zn_check', [S, qr.list.find((x) => x.num === X).code.toLowerCase().replace(/(....)/g, '$1 ')]);
+is('перевірка за кодом', [ck.ok, ck.num, ck.status, ck.title], [true, X, 'owned', 'Княгиня Ольга']);
+is('у перевірці немає персональних даних', /Тест|t\d+@t\.test|067/.test(JSON.stringify(ck)), false);
+is('чужий код', (await call('zn_check', [S, 'AAAABBBBCCCC'])).error, 'code');
+const nv = await call('zn_admin_data', [site, 'numbers', null], own);
+is('огляд для власника', [nv.ok, nv.series.find((x) => x.id === s1).qr, nv.verified > 0], [true, 100, true]);
+is('огляд не для чужих', (await call('zn_admin_data', [site, 'numbers', null], other)).error, 'access');
 
 /* ---------- калькулятор: сайт і база рахують однаково ---------- */
 const items = await sql(`select * from items where site_id = $1`, [site]);

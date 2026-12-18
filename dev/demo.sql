@@ -33,17 +33,15 @@ begin
 
   insert into zn_lots (site_id, series_id, num, start_price, step, starts_at, ends_at)
   select s, s1, x.num, x.start, x.step, now() - interval '3 days', date_trunc('minute', now()) + make_interval(hours => 20 + (x.num % 7) * 9, mins => x.num % 50)
-    from (values (1, 3000, 200), (7, 2500, 200), (10, 1000, 100), (20, 1000, 100), (50, 1500, 100), (77, 1800, 100), (100, 2000, 100), (111, 2200, 200),
-                 (200, 1500, 100), (222, 2000, 100), (300, 1800, 100)) as x(num, start, step);
+    from (values (7, 2500, 200), (10, 1000, 100), (20, 1000, 100), (50, 1500, 100), (77, 1800, 100), (111, 2200, 200),
+                 (222, 2000, 100), (299, 1800, 100)) as x(num, start, step); -- 001 у музеї, сотні чекають повного набору
 
   -- 118 проданих значків і 12 відкладених
   for i in 1 .. 130 loop
     insert into zn_customers (site_id, email, phone, last_name, first_name, verified_at, verified_via, created_at)
     values (s, 'demo' || i || '@local.test', '38050' || lpad((1000000 + i * 37)::text, 7, '0'), fam[1 + i % 10], nam[1 + (i / 10) % 10],
             now() - interval '5 days', 'manual', now() - interval '6 days') returning id into c;
-    select g into n from generate_series(1, 300) g
-     where not exists (select 1 from zn_lots q where q.series_id = s1 and q.num = g)
-       and not exists (select 1 from zn_orders q where q.series_id = s1 and q.num = g) order by random() limit 1;
+    select g into n from zn_pool(s1) g order by random() limit 1;
     insert into zn_orders (site_id, ref, customer_id, kind, series_id, num, title, amount, status, pay_until, paid_at, ship, ttn, created_at)
     values (s, zn_ref(s, 'S'), c, 'series', s1, n, 'Княгиня Ольга', 690,
             case when i > 118 then 'wait' when i > 100 then 'paid' when i > 70 then 'sent' else 'done' end,
