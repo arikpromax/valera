@@ -1,6 +1,6 @@
 /* ============================================================
    Значки: спільне для всіх сторінок.
-   Тексти, серії й послуги приходять з адмінки (zn_content),
+   Тексти, серії й вироби приходять з адмінки (zn_content),
    залишки, ставки й покупець — живим станом (zn_state).
    ============================================================ */
 (function () {
@@ -49,13 +49,13 @@
     busy: 'Зараз дуже багато охочих, сервер не встиг відповісти. Спробуйте ще раз за кілька секунд.',
     net: 'Немає звʼязку. Перевірте інтернет і спробуйте ще раз.', auth: 'Спершу увійдіть у кабінет.', verify: 'Спершу підтвердьте особу в кабінеті.',
     blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цього значка завершено.',
-    soldout: 'Тираж розкуплено.', already: 'Ви вже придбали цей значок.', series: 'Цей значок зараз купити не можна.',
+    soldout: 'Тираж розкуплено.', part: 'Першу партію розкуплено. Наступна буде пізніше.', later: 'Цей номер буде в другій партії.', already: 'Ви вже придбали цей значок.', series: 'Цей значок зараз купити не можна.',
     ended: 'Торги за цей номер уже завершились.', leader: 'Ваша ставка вже найвища.', high: 'Завелика сума. Перевірте, чи немає зайвих нулів.',
     login: 'Пошта або пароль не збігаються.', locked: 'Забагато спроб. Вхід відкриється за 15 хвилин.', exists: 'Профіль із такою поштою вже є. Увійдіть.',
     email: 'Перевірте електронну пошту.', password: 'Пароль має містити щонайменше 8 знаків.', phone: 'Вкажіть український номер, наприклад 067 123 45 67.',
     name: 'Вкажіть прізвище та імʼя.', ship: 'Вкажіть місто й відділення або адресу.', late: 'Це замовлення вже не можна змінити.', order: 'Замовлення не знайдено.',
     size: 'Вкажіть розмір у міліметрах.', pages: 'Вкажіть кількість сторінок.', meters: 'Вкажіть довжину різу в метрах. 0, якщо різати не треба.',
-    opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цієї послуги вже немає.', lot: 'Такого лота немає.',
+    opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цього виробу вже немає.', lot: 'Такого лота немає.',
     kep_pass: 'Пароль до ключа не підійшов. Перевірте розкладку й великі літери.',
     kep_key: 'Не вдалося прочитати файл ключа. Потрібен Key-6.dat або файл .jks, .pfx, .p12, .zs2, .pk8.',
     kep_cert: 'Не знайшли сертифікат цього ключа в надавача. Оберіть разом два файли, ключ і сертифікат (.cer), або спробуйте пізніше.',
@@ -156,7 +156,7 @@
     j.series.forEach(function (n) {
       var p = was.find(function (x) { return x.id === n.id; }); if (!p || !p.queue || n.queue) return;
       if (n.mine) { document.title = 'Ваша черга підійшла!'; say('Ваша черга підійшла! Значок відкладено для вас, лишилось оплатити.'); }
-      else if (!n.unpaid) say('Усі значки оплачено, чергу закрито.');
+      else if (!n.unpaid) say('Усі значки оплачено, чергу закрито.' + (n.open < n.run ? ' Далі буде друга партія.' : ''));
     });
     return true;
   }
@@ -168,8 +168,11 @@
     return list('series').map(function (i) {
       var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0,
         hold: l.hold || null, unpaid: l.unpaid || 0, waiting: l.waiting || 0, queue: l.queue || null, // hold: до якого часу чекаємо оплату; queue: місце покупця в черзі
+        part: l.part || l.run || 0, part2: l.part2_at || null, open: l.open || l.run || 0, // партії: перша — № 1…part, решта з part2; open: по який номер продаємо зараз
         set: on(i.extra.set), keep: l.keep || null, pre: String(i.extra.preorder || '').trim() }; // set: повний набір серії, keep: постійний номер покупця
-      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.queue ? 'queue' : s.left < 1 ? (s.unpaid ? 'queue' : 'sold') : 'open';
+      if (s.open < s.run && s.part2 && new Date(s.part2) <= now()) { s.left += s.run - s.open; s.total += s.run - s.open; s.open = s.run; } // друга партія щойно відкрилась, точний залишок база дасть за мить
+      s.more = s.open < s.run;
+      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.queue ? 'queue' : s.left < 1 ? (s.unpaid ? 'queue' : s.more ? 'next' : 'sold') : 'open';
       return s;
     });
   }
@@ -267,7 +270,7 @@
     };
     var html = '<div class="wrap top"><a class="logo" href="index.html"><img src="img/logo__luterra_sign.png" width="810" height="223" alt="' + esc(T('brand') || 'Luterra') + '"></a>' +
       '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('index', 'Головна', []) + item('aukcion', 'Аукціон', []) +
-      item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
+      item('vyroby', 'Вироби', svc.map(function (s) { return ['vyrib.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
       '<form class="search" action="index.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(document.body.dataset.page === 'home' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
       '<div class="tools' + (me ? ' tools--in' : '') + '"><button class="find" type="button" aria-label="Пошук" aria-expanded="false">' + icon('search') + '</button><a class="tools__me' + w.cls + '" href="kabinet.html#profil" aria-label="' + esc(w.tip) + '" title="' + esc(w.tip) + '">' + icon('user') + (me ? '<span>' + esc(w.name) + '</span>' : '') + '</a>' +
       '<a href="kabinet.html#zamovlennia" aria-label="Мої замовлення" title="Мої замовлення">' + icon('cart') + (me && me.wait ? '<b>' + me.wait + '</b>' : '') + '</a>' +
@@ -288,7 +291,7 @@
     var p = document.body.dataset.page, n = document.body.dataset.nav, b = $('#bar') || document.body.appendChild(Object.assign(document.createElement('nav'), { id: 'bar' }));
     var cur = p === 'kabinet' || p === 'zamovlennia' ? 'kabinet' : n;
     b.setAttribute('aria-label', 'Швидке меню');
-    var w = whoAmI(), html = [['index', 'Головна', 'home'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
+    var w = whoAmI(), html = [['index', 'Головна', 'home'], ['aukcion', 'Аукціон', 'gavel'], ['vyroby', 'Вироби', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
       var my = i[0] === 'kabinet' && w.cls;
       return '<a href="' + i[0] + '.html"' + (i[0] === cur ? ' aria-current="page"' : '') + (my ? ' class="' + w.cls.trim() + '" aria-label="' + esc(w.tip) + '"' : '') + '>' + icon(i[2]) + '<span>' + (my && w.first ? esc(w.first) : i[1]) + '</span></a>';
     }).join('');
@@ -298,7 +301,7 @@
     var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
     $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sign.png" width="810" height="223" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
-      '<nav aria-label="Нижнє меню"><a href="index.html">Головна</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
+      '<nav aria-label="Нижнє меню"><a href="index.html">Головна</a><a href="aukcion.html">Аукціон</a><a href="vyroby.html">Вироби</a><a href="pro-nas.html">Про нас</a></nav>' +
       '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a><a href="perevirka.html">Перевірка справжності</a></nav>' +
       '<div>' + soc.map(function (s) { return '<a href="' + esc(T(s[0])) + '" rel="noopener">' + s[1] + '</a>'; }).join('') + (T('address') ? '<p>' + esc(T('address')) + '</p>' : '') + (T('seller') ? '<div class="foot__seller">' + paras(T('seller')) + '</div>' : '') + '</div></div>';
   }

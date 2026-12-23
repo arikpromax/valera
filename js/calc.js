@@ -1,4 +1,4 @@
-/* Ціна послуги. Та сама формула, що в базі (zn_quote): тут лише щоб сума
+/* Ціна виробу на замовлення. Та сама формула, що в базі (zn_quote): тут лише щоб сума
    мінялась одразу під рукою, остаточну рахує база під час заявки.
    Міняєте тут — міняйте й там, dev/test.mjs звіряє обидві. */
 (function (root) {
@@ -10,7 +10,7 @@
   // з половиною вгору, без хвостів на кшталт 1.0049999
   var round = function (n, p) { var k = Math.pow(10, p || 0); return Math.round(Number((n * k).toPrecision(13))) / k; };
 
-  /* svc — картка послуги, opts — обрані варіанти, all — усі варіанти цієї послуги,
+  /* svc — картка виробу, opts — обрані варіанти, all — усі варіанти цього виробу,
      tiers — її знижки, inp — { qty, w, h, pages, meters } */
   function quote(svc, opts, all, tiers, inp) {
     var x = svc.extra || {}, q = num(inp.qty), min = Math.max(1, num(x.min_qty) || 1);
