@@ -45,7 +45,7 @@ ul { list-style: none; padding: 0; }
 .search:focus-within { border-color: var(--ink); } .search input { border: 0; background: none; width: 100%; min-width: 0; outline: 0; appearance: none; } .search button { background: none; border: 0; padding: 6px; }
 .tools { display: flex; align-items: center; gap: 20px; padding-left: 22px; border-left: 1px solid var(--rule); margin-left: calc(clamp(20px, 4vw, 64px) * -1 + 22px); }
 .tools a { position: relative; } .tools .ic { width: 27px; height: 27px; } .tools a:hover { color: var(--gold-ink); }
-.tools--in { position: relative; top: -7px; padding-left: 38px; } .tools__me span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; max-width: 114px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.2 var(--serif); color: var(--ink); }
+.tools--in { align-items: flex-start; } .tools--in .tools__me { display: grid; justify-items: center; gap: 1px; text-decoration: none; } .tools__me span { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.25 var(--serif); color: var(--ink); }
 .me--ok .ic, .me--ok .ic circle { color: var(--ok); fill: var(--ok); } .me--no .ic, .me--no .ic circle { color: var(--red); fill: var(--red); }
 .tools b { position: absolute; right: -8px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--gold); color: #fff; font: 600 12px/18px var(--serif); text-align: center; padding: 0 4px; }
 .burger { display: none; background: none; border: 0; padding: 0; }
@@ -179,7 +179,7 @@ select { border: 1px solid var(--rule); border-radius: 2px; background: var(--wh
 /* ---------- телефон ---------- */
 @media (max-width: 1080px) {
   .dirs { grid-template-columns: 1fr 1fr; }
-  .burger { display: block; } .tools { margin-left: auto; border: 0; } .search { width: 220px; margin-left: auto; } .search + .tools { margin-left: 0; padding-left: 0; } .search + .tools--in { padding-left: 26px; }
+  .burger { display: block; } .tools { margin-left: auto; border: 0; } .search { width: 220px; margin-left: auto; } .search + .tools { margin-left: 0; padding-left: 0; }
   .nav { display: none; } .menu { overflow: hidden; } .menu .nav { display: block; position: fixed; inset: 65px 0 0; background: var(--paper); padding: 8px var(--pad) 40px; overflow: auto; } .menu .nav > ul { display: grid; gap: 0; } .menu .nav > ul > li { border-bottom: 1px solid var(--line); padding: 14px 0; }
   .menu .nav > ul > li > a { font-size: 25px; font-weight: 600; padding: 4px 0; } .nav > ul > li > a .ic { display: none; } .nav ul ul { position: static; opacity: 1; visibility: visible; transform: none; border: 0; box-shadow: none; background: none; padding: 4px 0 0; } .nav ul ul a { padding: 9px 0; color: #33435f; }
 }
@@ -194,7 +194,7 @@ select { border: 1px solid var(--rule); border-radius: 2px; background: var(--wh
 @media (max-width: 700px) {
   .top { height: 62px; gap: 12px; } #top { min-height: 63px; } .logo img { height: 31px; } .menu .nav { inset: 63px 0 0; } .tools { gap: 18px; }
   /* шапка: лупа, кошик, меню */
-  .tools { margin-left: auto !important; gap: 16px; } .tools__me { display: none; } .search + .tools--in { top: 0; padding-left: 0; } .find { display: block; background: none; border: 0; padding: 0; } .burger .ic { width: 30px; height: 30px; }
+  .tools { margin-left: auto !important; gap: 16px; } .tools--in .tools__me, .tools__me { display: none; } .tools--in { align-items: center; } .find { display: block; background: none; border: 0; padding: 0; } .burger .ic { width: 30px; height: 30px; }
   .search { display: none; } .finding .search { display: flex; position: absolute; left: 0; right: 0; top: 63px; width: auto; height: 58px; margin: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 0 var(--pad); font-size: 18px; }
   /* банер: фото на весь блок, текст ліворуч поверх, нижче крапки */
   .hero { border-bottom: 1px solid var(--line); } .hero__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; } .hero__track::-webkit-scrollbar { display: none; }

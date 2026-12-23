@@ -232,6 +232,10 @@ is('у перевірці немає персональних даних', /Те
 is('чужий код', (await call('zn_check', [S, 'AAAABBBBCCCC'])).error, 'code');
 const nv = await call('zn_admin_data', [site, 'numbers', null], own);
 is('огляд для власника', [nv.ok, nv.series.find((x) => x.id === s1).qr, nv.verified > 0], [true, 100, true]);
+const hv = await call('zn_admin_data', [site, 'home', null], own), cnt = async (t, w) => (await sql(`select count(*)::int n from ${t} where site_id = $1 and ${w}`, [site]))[0].n;
+is('«Огляд»: справи пораховано', [hv.ok, hv.wait, hv.paid, hv.requests, hv.unverified], [true, await cnt('zn_orders', `status = 'wait'`), await cnt('zn_orders', `status = 'paid'`), await cnt('zn_requests', `status = 'new'`), await cnt('zn_customers', 'verified_at is null and not blocked')]);
+is('«Огляд»: чого не вписано', [hv.empty, hv.mono, hv.series.every((x) => x.miss.includes('photo'))], [['phone', 'email', 'seller'], false, true]);
+is('«Огляд» не для чужих і не для гостя', [(await call('zn_admin_data', [site, 'home', null], other)).error, (await call('zn_admin_data', [site, 'home', null])).denied], ['access', '42501']);
 is('огляд не для чужих', (await call('zn_admin_data', [site, 'numbers', null], other)).error, 'access');
 
 /* ---------- калькулятор: сайт і база рахують однаково ---------- */
@@ -270,6 +274,10 @@ is('усі ключі з адмінки зберігаються', saved, names.
 /* ---------- будова адмінки ---------- */
 const cfg = (await sql(`select config from sites where id = $1`, [site]))[0].config, used = { t: [], c: [] };
 cfg.sections.forEach((x) => { used.t.push(...(x.texts || [])); used.c.push(...(x.collections || [])); });
+const split = cfg.sections.filter((x) => x.parts), sum = (x, k) => x.parts.flatMap((p) => p[k] || []).sort();
+is('частини вкладки містять рівно те, що й вкладка', split.filter((x) => ['texts', 'collections', 'photos'].some((k) => JSON.stringify(sum(x, k)) !== JSON.stringify([...(x[k] || [])].sort()))).map((x) => x.name), []);
+is('кожна вкладка у своїй групі', cfg.sections.filter((x) => !x.group).map((x) => x.name), []);
+is('кожна робоча вкладка на місці', cfg.sections.flatMap((x) => [x, ...(x.parts || [])]).map((x) => x.badges).filter(Boolean).sort(), ['customers', 'home', 'lots', 'numbers', 'orders', 'requests']);
 is('кожен текст стоїть у вкладці', cfg.texts.map((t) => t.key).filter((k) => !used.t.includes(k)), []);
 is('у вкладках немає зайвих ключів', used.t.filter((k) => !cfg.texts.some((t) => t.key === k)), []);
 is('кожна колекція стоїть у вкладці', cfg.collections.map((c) => c.key).filter((k) => k !== 'site_photos' && !used.c.includes(k)), []);
