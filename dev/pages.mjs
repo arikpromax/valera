@@ -3,7 +3,7 @@ import fs from 'node:fs';
 // У кабінеті вводять пароль до КЕП: сторінці дозволено виконувати лише власні файли й говорити лише з нашою базою
 const API = 'https://ortiatyxntdikaldepbp.supabase.co';
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' ${API}; img-src 'self' data: blob: ${API}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'self'">`;
-const V = 24; // підняти після змін у css чи js, щоб браузери взяли свіже
+const V = 25; // підняти після змін у css чи js, щоб браузери взяли свіже
 // адреса для прев'ю посилань у Telegram і Viber: картинка має бути з повною адресою.
 // Коли запрацює sign.luterra.net, поміняти тут і перезапустити.
 const BASE = 'https://arikpromax.github.io/valera/';
@@ -32,7 +32,7 @@ for (const [file, page, nav, title, desc, closed] of P) fs.writeFileSync(new URL
 <meta property="og:title" content="${file === 'index' ? title : title + ' — Luterra Sign'}">
 <meta property="og:description" content="${desc}">
 <meta property="og:url" content="${BASE}${file === 'index' ? '' : file + '.html'}">
-<meta property="og:image" content="${BASE}img/og.png">
+<meta property="og:image" content="${BASE}img/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">

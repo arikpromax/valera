@@ -265,7 +265,7 @@
       return '<li class="' + (sub.length ? 'has' : '') + '"><a href="' + p + '.html"' + (p === page ? ' aria-current="page"' : '') + '>' + name + (sub.length ? icon('down') : '') + '</a>' +
         (sub.length ? '<ul>' + sub.map(function (s) { return '<li><a href="' + s[0] + '">' + esc(s[1]) + '</a></li>'; }).join('') + '</ul>' : '') + '</li>';
     };
-    var html = '<div class="wrap top"><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand') || 'Luterra') + '"></a>' +
+    var html = '<div class="wrap top"><a class="logo" href="index.html"><img src="img/logo__luterra_sign.png" width="810" height="223" alt="' + esc(T('brand') || 'Luterra') + '"></a>' +
       '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('index', 'Головна', []) + item('aukcion', 'Аукціон', []) +
       item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
       '<form class="search" action="index.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(document.body.dataset.page === 'home' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
@@ -296,7 +296,7 @@
   }
   function footer() {
     var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
-    $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
+    $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sign.png" width="810" height="223" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +
       '<nav aria-label="Нижнє меню"><a href="index.html">Головна</a><a href="aukcion.html">Аукціон</a><a href="poslugy.html">Послуги</a><a href="pro-nas.html">Про нас</a></nav>' +
       '<nav aria-label="Документи"><a href="umovy.html#prodazh">Правила продажу</a><a href="umovy.html#aukcion">Правила аукціону</a><a href="umovy.html#dostavka">Доставка й оплата</a><a href="umovy.html#dani">Персональні дані</a><a href="perevirka.html">Перевірка справжності</a></nav>' +

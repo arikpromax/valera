@@ -31,7 +31,7 @@ ul { list-style: none; padding: 0; }
 /* ---------- шапка ---------- */
 #top { position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 1px solid var(--rule); min-height: 65px; }
 .top { display: flex; align-items: center; height: 64px; gap: clamp(20px, 4vw, 64px); }
-.logo { flex: none; } .logo img { height: 34px; width: auto; }
+.logo { flex: none; } .logo img { height: 42px; width: auto; }
 .nav { flex: 1; } .nav > ul { display: flex; gap: clamp(20px, 3vw, 46px); }
 .nav li { position: relative; }
 .nav > ul > li > a { display: flex; align-items: center; gap: 7px; padding: 19px 0; text-decoration: none; white-space: nowrap; }
@@ -192,7 +192,7 @@ select { border: 1px solid var(--rule); border-radius: 2px; background: var(--wh
   .calc-bar { position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--white); border-top: 1px solid var(--gold); margin-inline: calc(var(--pad) * -1); padding: 10px var(--pad); text-decoration: none; } .calc-bar b { font-size: 25px; font-weight: 600; } #req { scroll-margin-top: 84px; }
 }
 @media (max-width: 700px) {
-  .top { height: 62px; gap: 12px; } #top { min-height: 63px; } .logo img { height: 31px; } .menu .nav { inset: 63px 0 0; } .tools { gap: 18px; }
+  .top { height: 62px; gap: 12px; } #top { min-height: 63px; } .logo img { height: 38px; } .menu .nav { inset: 63px 0 0; } .tools { gap: 18px; }
   /* шапка: лупа, кошик, меню */
   .tools { margin-left: auto !important; gap: 16px; } .tools--in .tools__me, .tools__me { display: none; } .tools--in { align-items: center; } .find { display: block; background: none; border: 0; padding: 0; } .burger .ic { width: 30px; height: 30px; }
   .search { display: none; } .finding .search { display: flex; position: absolute; left: 0; right: 0; top: 63px; width: auto; height: 58px; margin: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 0 var(--pad); font-size: 18px; }
