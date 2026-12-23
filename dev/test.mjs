@@ -21,6 +21,7 @@ const is = (name, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b);
 const sql = async (q, v = []) => (await db.query(q, v)).rows;
 // виклик від імені гостя сайту (anon) або користувача адмінки
 async function call(fn, args = [], uid = '') {
+  if (fn === 'zn_state' && !call.asIs) await sql(`update zn_snap set at = '-infinity'`); // спільний стан живе секунду, а перевіркам потрібен свіжий
   const c = await db.connect();
   try {
     await c.query('begin'); await c.query(`select set_config('request.uid', $1, true)`, [uid]);

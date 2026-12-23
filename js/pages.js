@@ -179,7 +179,7 @@
   /* ---------- сторінка значка: зверху «Купити», нижче номери з аукціону рядками ---------- */
   P.seriia = {
     // тисячі відкритих сторінок: питаємо базу рідше, коли торгів немає, і не всі разом
-    every: function () { var s = findSeries(P.seriia.id); return (s && s.lots && Z.lotsOf(s.id).some(Z.isOpen) ? 5000 : s && (s.state === 'open' || s.state === 'queue') ? 9000 : 20000) * (0.85 + Math.random() * 0.3); },
+    every: function () { var s = findSeries(P.seriia.id); return (s && s.lots && Z.lotsOf(s.id).some(Z.isOpen) ? 5000 : s && s.state === 'open' ? 9000 : s && s.state === 'queue' ? 14000 : 20000) * (0.85 + Math.random() * 0.3); },
     title: function () { var s = findSeries(Z.q('id')); return s ? s.title : 'Значок'; },
     draw: function (root) {
       var s = findSeries(Z.q('id')), self = this; this.id = s && s.id;
@@ -461,6 +461,11 @@
   var OST = { wait: 'Чекає оплати', paid: 'Оплачено, готуємо до відправки', sent: 'Відправлено', done: 'Отримано', cancelled: 'Скасовано' };
   var WHY = { buyer: 'Скасовано вами', expired: 'Скасовано: не оплачено вчасно', owner: 'Скасовано магазином' };
   var RST = { new: 'Нова', work: 'У роботі', done: 'Виконано', cancelled: 'Скасовано' };
+  var KEP = '<p>Підтвердьте її своїм електронним підписом (КЕП). Це безкоштовно й робиться один раз.</p><ol class="kep">' +
+    '<li><b>Завантажте файл із вашим кодом</b><button class="btn btn--line" type="button" id="kep-take">Завантажити файл</button></li>' +
+    '<li><b>Підпишіть його на id.gov.ua</b><p>Це державний сайт. Підійде Дія, SmartID, Вчасно або файл ключа. Формат підпису лишіть той, який там запропоновано.</p><a class="btn btn--line" href="https://id.gov.ua/sign" target="_blank" rel="noopener">Відкрити id.gov.ua</a></li>' +
+    '<li><b>Додайте підписаний файл сюди</b><label class="btn">Обрати файл<input type="file" id="kep-put" class="kep__f"></label><p class="kep__n" id="kep-note" role="status"></p></li></ol>' +
+    '<p class="mute">Ключ і пароль ви вводите лише на id.gov.ua, до нас вони не потрапляють. З підпису беремо ПІБ і податковий номер. Файл не зберігаємо, від номера лишається тільки відбиток.</p>';
   P.kabinet = {
     title: function () { return Z.state.me ? 'Кабінет' : 'Вхід'; },
     draw: function (root) { this.root = root; Z.state.me ? this.inside() : this.door(Z.q('reg') === '1'); },
@@ -500,7 +505,7 @@
           zaiavky: r.requests.map(function (q) {
             return '<div class="line"><span class="line__n">' + q.ref + '</span><span class="line__t"><b>' + esc(q.service) + '</b><small>' + (q.qty ? Z.plural(q.qty, 'штука', 'штуки', 'штук') + '. ' : '') + esc((q.choice || []).map(function (c) { return c.v; }).join(', ')) + '</small></span><span class="line__s">' + RST[q.status] + '</span><b class="line__p">' + (q.total ? money(q.total) : 'Рахуємо') + '</b></div>';
           }).join('') || '<p class="empty">Заявок на послуги ще немає. <a href="poslugy.html">Порахувати ціну</a></p>',
-          profil: '<div class="prof"><div class="verif' + (me.verified ? ' verif--ok' : '') + '"><h2>' + (me.verified ? icon('check') + 'Особу підтверджено' : 'Особу ще не підтверджено') + '</h2>' + (me.verified ? '<p>Можна купувати значки й торгуватися. ПІБ змінити не можна: на нього приходить посилка.</p>' : Z.paras(T('verify_text')) + '<button class="btn" disabled>Підтвердити через Дію</button>') + '</div>' +
+          profil: '<div class="prof"><div class="verif' + (me.verified ? ' verif--ok' : '') + '"><h2>' + (me.verified ? icon('check') + 'Особу підтверджено' : 'Особу ще не підтверджено') + '</h2>' + (me.verified ? '<p>Можна купувати значки й торгуватися. ПІБ змінити не можна: на нього приходить посилка.</p>' : (T('kep_on') === '1' ? KEP + (T('verify_text') ? '<h3>Немає електронного підпису?</h3>' : '') : '') + Z.paras(T('verify_text'))) + '</div>' +
             (me.blocked ? '<p class="warn">Профіль заблоковано. Напишіть нам, якщо це помилка.</p>' : me.auction_blocked ? '<p class="warn">Участь в аукціонах закрито: виграний лот не було оплачено.</p>' : '') +
             (r.keeps && r.keeps.length ? '<div class="keeps"><h2>Постійні номери</h2><p>Ці номери чекають на вас на старті кожного наступного значка серії.</p><ul>' + r.keeps.map(function (k) { return '<li><span>' + esc(k.theme) + '</span><b>№ ' + Z.no(k.num, k.run) + '</b></li>'; }).join('') + '</ul></div>' : '') +
             '<form id="prof" novalidate><h2>Ваші дані</h2><div class="two">' + [['last', 'Прізвище'], ['first', 'Імʼя'], ['middle', 'По батькові']].map(function (f) { return '<label class="fld">' + f[1] + '<input name="' + f[0] + '" value="' + esc(me[f[0]]) + '"' + (me.verified ? ' readonly' : '') + '></label>'; }).join('') + '<label class="fld">Телефон<input name="phone" type="tel" value="+' + esc(me.phone) + '"></label></div><p class="mute">Пошта для входу: ' + esc(me.email) + '</p><button class="btn" type="submit">Зберегти</button></form>' +
@@ -515,9 +520,32 @@
         var save = function (id, okText) {
           var f = $(id); if (f) f.addEventListener('submit', function (e) { e.preventDefault(); var v = {}; $$('input', f).forEach(function (i) { v[i.name] = i.value; }); Z.my('zn_profile', { p_data: v }).then(function (x) { Z.say(x.ok ? okText : x.error === 'login' ? 'Теперішній пароль не збігається.' : Z.message(x), !x.ok); if (x.ok) { Z.refresh(); if (id === '#pass') f.reset(); } }); });
         };
+        self.kep();
         save('#prof', 'Збережено.'); save('#pass', 'Пароль змінено.');
         var nw = $('#news'); if (nw) nw.addEventListener('change', function () { Z.my('zn_profile', { p_data: { news: nw.checked } }).then(function (x) { Z.say(x.ok ? (nw.checked ? 'Повідомлятимемо про нові випуски.' : 'Більше не повідомлятимемо.') : Z.message(x), !x.ok); }); });
         window.onhashchange = function () { self.inside(); };
+      });
+    },
+    // файл із кодом → підпис на id.gov.ua → назад сюди
+    kep: function () {
+      var self = this, take = $('#kep-take'), put = $('#kep-put'), note = $('#kep-note'); if (!take) return;
+      take.addEventListener('click', function () {
+        take.disabled = true;
+        Z.my('zn_kep_start').then(function (r) {
+          take.disabled = false; if (!r.ok) return Z.say(Z.message(r), true);
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = r.name;
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+          Z.say('Файл завантажено. Код діє до ' + Z.when(r.until) + '.');
+        });
+      });
+      put.addEventListener('change', function () {
+        var f = put.files[0]; if (!f) return;
+        put.disabled = true; put.parentNode.classList.add('is-busy'); note.className = 'kep__n'; note.textContent = 'Перевіряємо підпис…';
+        Z.kep(f).then(function (r) {
+          put.disabled = false; put.value = ''; put.parentNode.classList.remove('is-busy');
+          if (!r.ok) { note.className = 'kep__n kep__n--bad'; note.textContent = Z.message(r); return; }
+          Z.say('Особу підтверджено. Тепер можна купувати й торгуватися.'); Z.refresh().then(function () { self.inside(); });
+        });
       });
     }
   };

@@ -46,6 +46,7 @@
   /* ---------- база ---------- */
   var ERR = {
     pick: 'Вибір номера зараз недоступний.', taken: 'Цей номер уже зайнятий або не продається. Оберіть інший.', code: 'Такого коду немає.',
+    busy: 'Зараз дуже багато охочих, сервер не встиг відповісти. Спробуйте ще раз за кілька секунд.',
     net: 'Немає звʼязку. Перевірте інтернет і спробуйте ще раз.', auth: 'Спершу увійдіть у кабінет.', verify: 'Спершу підтвердьте особу в кабінеті.',
     blocked: 'Ваш профіль заблоковано для цієї дії. Напишіть нам, якщо це помилка.', soon: 'Ще не почалось.', closed: 'Продаж цього значка завершено.',
     soldout: 'Тираж розкуплено.', already: 'Ви вже придбали цей значок.', series: 'Цей значок зараз купити не можна.',
@@ -54,7 +55,19 @@
     email: 'Перевірте електронну пошту.', password: 'Пароль має містити щонайменше 8 знаків.', phone: 'Вкажіть український номер, наприклад 067 123 45 67.',
     name: 'Вкажіть прізвище та імʼя.', ship: 'Вкажіть місто й відділення або адресу.', late: 'Це замовлення вже не можна змінити.', order: 'Замовлення не знайдено.',
     size: 'Вкажіть розмір у міліметрах.', pages: 'Вкажіть кількість сторінок.', meters: 'Вкажіть довжину різу в метрах. 0, якщо різати не треба.',
-    opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цієї послуги вже немає.', lot: 'Такого лота немає.'
+    opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цієї послуги вже немає.', lot: 'Такого лота немає.',
+    kep_file: 'Це не схоже на підписаний файл. Підпишіть наш файл на id.gov.ua і додайте той, який сайт віддасть після підпису.',
+    kep_other: 'Підписано інший файл. Завантажте файл із кодом ще раз і підпишіть саме його, не змінюючи.',
+    kep_old: 'Код уже не діє. Завантажте новий файл і підпишіть його.', kep_many: 'У файлі кілька підписів. Потрібен один, ваш.',
+    kep_algo: 'Цей підпис зроблено міжнародним алгоритмом. На id.gov.ua оберіть ДСТУ 4145 і підпишіть ще раз.',
+    kep_bad: 'Підпис не пройшов перевірку. Підпишіть файл ще раз і лишіть формат, який пропонує id.gov.ua.',
+    kep_trust: 'Не вдалося підтвердити надавача цього підпису. Спробуйте інший КЕП або напишіть нам.',
+    kep_revoked: 'Цей ключ скасовано. Підпишіть файл чинним КЕП.', kep_expired: 'Строк дії цього ключа минув. Підпишіть файл чинним КЕП.',
+    kep_ocsp: 'Надавач вашого ключа зараз не відповів, чи ключ чинний. Спробуйте за кілька хвилин.',
+    kep_seal: 'Це печатка організації. Потрібен особистий підпис.', kep_tin: 'У сертифікаті немає податкового номера. Напишіть нам, підтвердимо особу вручну.',
+    kep_taken: 'Цю людину вже підтверджено в іншому профілі. Увійдіть у нього або напишіть нам.', kep_done: 'Особу вже підтверджено.',
+    kep_limit: 'Забагато спроб за сьогодні. Спробуйте завтра або напишіть нам.', kep_size: 'Файл завеликий. Потрібен саме наш файл із кодом після підпису.',
+    kep_off: 'Підтвердження підписом зараз вимкнено.', kep_setup: 'Перевірка підпису тимчасово недоступна. Спробуйте пізніше або напишіть нам.'
   };
   var message = function (r) {
     if (r.error === 'low') return 'Найменша ставка зараз: ' + money(r.min) + '.';
@@ -62,11 +75,28 @@
     return ERR[r.error] || 'Щось пішло не так. Спробуйте ще раз.';
   };
   var token = function () { return store.get(TOKEN); };
-  function api(fn, args) {
+  // У хвилину старту сервер може не встигнути відповісти. Тоді пробуємо ще, з випадковою паузою,
+  // щоб усі не прийшли знову разом. Лише те, що безпечно повторити: ставка чи заявка вдруге були б зайві
+  var AGAIN = /^zn_(content|state|me|buy|leave)$/, BUSY = [429, 502, 503, 504, 520, 522, 524, 544];
+  function api(fn, args, n) {
+    n = n || 0;
     return fetch(BASE + '/rest/v1/rpc/' + fn, {
       method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(args || {})
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { console.error(fn, j); return { ok: false, error: 'server' }; } return j || { ok: false, error: 'server' }; }); },
-      function () { return { ok: false, error: 'net' }; });
+    }).then(function (r) {
+      if (BUSY.indexOf(r.status) >= 0) {
+        if (n > 3 || !AGAIN.test(fn)) return { ok: false, error: 'busy' };
+        return new Promise(function (go) { setTimeout(go, (n + 1) * 700 + Math.random() * 1500); }).then(function () { return api(fn, args, n + 1); });
+      }
+      return r.json().then(function (j) { if (!r.ok) { console.error(fn, j); return { ok: false, error: 'server' }; } return j || { ok: false, error: 'server' }; });
+    }).catch(function () { return { ok: false, error: 'net' }; });
+  }
+  // підписаний файл перевіряє окрема функція: базі це не під силу
+  function kep(file) {
+    if (file.size > 400000) return Promise.resolve({ ok: false, error: 'kep_size' });
+    return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = no; r.readAsDataURL(file); })
+      .then(function (b) { return fetch(BASE + '/functions/v1/zn-kep', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify({ site: SITE, token: token(), file: b }) }); })
+      .then(function (r) { return r.status === 404 ? { ok: false, error: 'kep_setup' } : BUSY.indexOf(r.status) >= 0 ? { ok: false, error: 'busy' } : r.json(); })
+      .catch(function () { return { ok: false, error: 'net' }; });
   }
   // більшість функцій однакові: сайт і токен покупця
   var my = function (fn, args) { return api(fn, Object.assign({ p_slug: SITE, p_token: token() }, args)); };
@@ -103,7 +133,7 @@
       var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0,
         hold: l.hold || null, unpaid: l.unpaid || 0, waiting: l.waiting || 0, queue: l.queue || null, // hold: до якого часу чекаємо оплату; queue: місце покупця в черзі
         set: on(i.extra.set), keep: l.keep || null, pre: String(i.extra.preorder || '').trim() }; // set: повний набір серії, keep: постійний номер покупця
-      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? (s.unpaid ? 'queue' : 'sold') : 'open';
+      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.queue ? 'queue' : s.left < 1 ? (s.unpaid ? 'queue' : 'sold') : 'open';
       return s;
     });
   }
@@ -247,7 +277,7 @@
     });
   }
 
-  Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, BASE: BASE, KEY: KEY,
+  Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, kep: kep, BASE: BASE, KEY: KEY,
     message: message, token: token, setToken: function (t) { store.set(TOKEN, t); }, T: T, list: list, on: on, now: now, seriesAll: seriesAll, lotsOf: lotsOf, isOpen: isOpen, until: until, left: left, tick: tick,
     icon: icon, pic: pic, lotCard: lotCard, tag: tag, no: no, LOT: LOT, lotUrl: lotUrl, serUrl: serUrl, say: say, ask: ask, login: login, refresh: refresh, start: start, tel: tel });
 })();

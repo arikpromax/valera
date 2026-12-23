@@ -14,6 +14,7 @@ let good = 0, bad = 0;
 const is = (name, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); ok ? good++ : bad++; if (!ok) console.log('✗', name, '\n   є:', JSON.stringify(a), '\n   має бути:', JSON.stringify(b)); };
 const sql = async (q, v = []) => (await db.query(q, v)).rows;
 async function call(fn, args = [], uid = '') {
+  if (fn === 'zn_state' && !call.asIs) await sql(`update zn_snap set at = '-infinity'`); // спільний стан живе секунду, а перевіркам потрібен свіжий
   const c = await db.connect();
   try {
     await c.query('begin'); await c.query(`select set_config('request.uid', $1, true)`, [uid]);
@@ -45,12 +46,12 @@ await sql(`insert into profiles (user_id, site_id, role) select $1, id, 'owner' 
 const adm = (a, id, d = {}, u = own) => call('zn_admin', [site, a, id, d], u);
 
 /* ---------- доступ ---------- */
-for (const t of ['zn_queue', 'zn_queue_gate']) {
+for (const t of ['zn_queue', 'zn_queue_gate', 'zn_snap']) {
   const c = await db.connect(); let code = '';
   for (const role of ['anon', 'authenticated']) { try { await c.query('begin'); await c.query('set local role ' + role); await c.query('select * from public.' + t); } catch (e) { code += e.code; } finally { await c.query('rollback'); } }
   c.release(); is('таблиця закрита: ' + t, code, '4250142501');
 }
-for (const [f, a] of [['zn_serve', [s1]], ['zn_join', [site, s1, 1]], ['zn_place', [s1, 1]], ['zn_unpaid', [s1]]]) is('гість не кличе ' + f, (await call(f, a)).denied, '42501');
+for (const [f, a] of [['zn_serve', [s1]], ['zn_join', [site, s1, 1]], ['zn_place', [s1, 1]], ['zn_unpaid', [s1]], ['zn_shared', [site]], ['zn_snapshot', [site]]]) is('гість не кличе ' + f, (await call(f, a)).denied, '42501');
 is('вийти з черги без входу', (await call('zn_leave', [S, 'x', s1])).error, 'auth');
 
 /* ---------- стати в чергу й дочекатися: 3 номери (2, 3, 4), решта в черзі ---------- */
@@ -133,7 +134,9 @@ is('продано рівно тираж', (await sql(`select count(*)::int o, c
 is('решта в черзі, кожен раз', (await sql(`select count(*)::int o, count(distinct customer_id)::int c from zn_queue where status = 'wait'`))[0], { o: 300, c: 300 });
 const line = (await sql(`select customer_id from zn_queue where status = 'wait' order by at, id`)).map((r) => r.customer_id);
 await sql(`update zn_orders set pay_until = now() - interval '1 second' where id in (select id from zn_orders where status = 'wait' order by id limit 50)`);
+call.asIs = true;
 const polls = await Promise.all(crowd.slice(0, 200).flatMap((c, i) => [call('zn_state', [S, c.token]), i % 4 ? call('zn_me', [S, c.token]) : buy(c)]));
+call.asIs = false;
 is('під час роздачі без збоїв', polls.filter((r) => r.denied).slice(0, 2), []);
 await sql(`update zn_queue_gate set checked_at = now() - interval '1 minute'`); await call('zn_state', [S, null]);
 is('роздано рівно те, що звільнилось', (await sql(`select count(*)::int o, count(distinct num)::int n, count(distinct customer_id)::int c from zn_orders where status = 'wait'`))[0], { o: 100, n: 100, c: 100 });
@@ -141,6 +144,7 @@ const got = (await sql(`select customer_id from zn_queue where status = 'got' or
 is('саме першим 50 у черзі', got, line.slice(0, 50));
 
 /* ---------- кілька швидких натискань тієї ж людини саме тоді, коли значки закінчуються ---------- */
+call.asIs = true;
 let stuck = [];
 for (let round = 0; round < 12; round++) {
   await sql(`delete from zn_queue`); await sql(`delete from zn_queue_gate`); await sql(`delete from zn_orders`);
@@ -151,6 +155,20 @@ for (let round = 0; round < 12; round++) {
   if (n.o !== 11 || n.n !== 11) stuck.push('продано ' + JSON.stringify(n));
 }
 is('швидкі повторні натискання не блокують одне одного', [...new Set(stuck)], []);
+
+/* ---------- спільний стан: раз на секунду для всіх, а своє кожен бачить одразу ---------- */
+const nap = (t) => new Promise((ok) => setTimeout(ok, t));
+await sql(`delete from zn_queue`); await sql(`delete from zn_orders`); await set(s1, { run: '12' });
+await sql(`update zn_snap set at = '-infinity'`); const [p1, p2] = crowd;
+is('залишок до покупки', (await st(p1)).left, 11);
+const paid = await buy(p1); is('куплено', paid.ok, true);
+is('свій значок видно одразу', (await st(p1)).mine, paid.ref);
+is('чужий значок не показуємо', [(await st(p2)).mine, (await st()).mine ?? null], [null, null]);
+await nap(1100); is('залишок для всіх не старший за секунду', [(await st()).left, (await st(p2)).left], [10, 10]);
+const seen = async () => (await sql('select at::text as at from zn_snap'))[0].at, before = await seen();
+await nap(1100); const many = await Promise.all(crowd.slice(0, 200).map((c) => call('zn_state', [S, c.token])));
+is('200 людей разом: усі отримали стан', many.filter((r) => !r.ok || r.series.length !== many[0].series.length).length, 0);
+is('знімок оновився', (await seen()) > before, true);
 
 console.log(`Черга: ${good} перевірок пройшло, ${bad} ні. 800 натискань від 400 людей за ${ms} мс.`);
 await db.end(); process.exit(bad ? 1 : 0);

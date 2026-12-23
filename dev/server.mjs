@@ -21,6 +21,28 @@ const pool = new pg.Pool({ host: 'localhost', user: 'postgres', database: proces
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
+// перевірка підпису: та сама функція, що працює в Supabase. Тут вона ще вірить тестовому ключу з dev/sign-demo.mjs
+const KEP = '../../platform/supabase/functions/zn-kep/';
+const TEST = path.join(ROOT, 'dev', 'files', 'kep-test.der');
+async function kep(req, res) {
+  const { handle } = await import(KEP + 'handler.ts'), { check } = await import(KEP + 'check.ts');
+  const out = await handle(new Request('http://localhost/', { method: 'POST', body: await body(req) }), {
+    secret: 'local-stand-only-local-stand-only-local',
+    rpc: async (fn, a) => {
+      const c = await pool.connect(), k = Object.keys(a);
+      try {
+        await c.query('begin'); await c.query('set local role service_role');
+        const r = await c.query(`select public.${id(fn)}(${k.map((x, i) => `${id(x)} => $${i + 1}`).join(', ')}) as r`, k.map((x) => (typeof a[x] === 'object' ? JSON.stringify(a[x]) : a[x])));
+        await c.query('commit'); return r.rows[0].r;
+      } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+    },
+    check: async (file, text) => {
+      const r = await check(file, text);
+      return !r.ok && r.error === 'kep_trust' && fs.existsSync(TEST) ? check(file, text, { roots: [new Uint8Array(fs.readFileSync(TEST))], cas: [], anyStatus: true }) : r;
+    },
+  });
+  send(res, out.status, JSON.parse(await out.text()));
+}
 const id = (s) => { if (!/^[a-z_][a-z0-9_]*$/i.test(s)) throw Object.assign(new Error('bad name ' + s), { status: 400 }); return '"' + s + '"'; };
 
 const body = async (req) => { const a = []; for await (const c of req) a.push(c); return Buffer.concat(a); };
@@ -170,6 +192,7 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') return send(res, 204);
     if (url.pathname.startsWith('/rest/v1/')) return await rest(req, res, url);
+    if (url.pathname === '/functions/v1/zn-kep') return await kep(req, res);
     if (url.pathname.startsWith('/auth/v1/')) return await auth(req, res, url);
     if (url.pathname.startsWith('/storage/v1/')) return await storage(req, res, url);
     site(req, res, url);
