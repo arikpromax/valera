@@ -53,6 +53,7 @@ for (const t of ['zn_customers', 'zn_secrets', 'zn_sessions', 'zn_lots', 'zn_bid
 is('гість не може віддати лот', (await call('zn_lot_next', [1])).denied, '42501');
 is('гість не може увійти за номером', (await call('zn_open', [1])).denied, '42501');
 is('гість не може в адмінку', (await call('zn_admin', [site, 'order_paid', 1, {}])).denied, '42501');
+is('гість не кличе внутрішнього', [(await call('zn_ship', [{}])).denied, (await call('zn_name_later', [site])).denied], ['42501', '42501']);
 is('гість не прибирає замовлень', (await call('zn_sweep', [site])).denied, '42501');
 
 /* ---------- реєстрація і вхід ---------- */
@@ -113,6 +114,13 @@ is('значок повернувся в продаж', (await call('zn_buy', [S
 const fo = (await sql(`select id, ref from zn_orders where status = 'wait' order by id desc limit 1`))[0];
 is('доставка: поштомат Укрпошти', (await call('zn_order', [S, first.token, fo.ref, 'ship', { by: 'up', to: 'locker', city: 'Київ', place: '1' }])).error, 'ship');
 is('доставка', (await call('zn_order', [S, first.token, fo.ref, 'ship', { by: 'np', to: 'branch', city: 'Київ', place: '1' }])).ok, true);
+const shipOf = async (ref) => (await sql(`select ship from zn_orders where ref = $1`, [ref]))[0].ship, base = async (t) => (await call('zn_me', [S, t])).me.ship;
+is('адреса лише для цього замовлення', await base(first.token), {});
+is('адреса і для наступних', [(await call('zn_order', [S, first.token, fo.ref, 'ship', { by: 'np', to: 'locker', city: ' Львів ', place: '77', keep: true }])).ok, await base(first.token)], [true, { by: 'np', to: 'locker', city: 'Львів', place: '77', comment: '' }]);
+is('погана адреса в профілі', [(await call('zn_profile', [S, first.token, { ship: { by: 'up', to: 'locker', city: 'Київ', place: '1' } }])).error, (await call('zn_profile', [S, first.token, { ship: {} }])).error, (await base(first.token)).city], ['ship', 'ship', 'Львів']);
+is('нова адреса в профілі старого замовлення не міняє', [await call('zn_profile', [S, first.token, { ship: { by: 'up', to: 'branch', city: 'Суми', place: '40000' } }]), (await shipOf(fo.ref)).city], [{ ok: true, orders: 0 }, 'Львів']);
+const bare = crowd[res.findIndex((r) => r.ok && r.ref && r.ref !== mine.ref) >> 1], was = (await call('zn_me', [S, bare.token])).orders[0];
+is('адреса з профілю йде в замовлення без адреси', [was.ship, (await call('zn_profile', [S, bare.token, { ship: { by: 'np', to: 'door', city: 'Одеса', place: 'Садова, 1' } }])).orders, (await shipOf(was.ref)).city], [{}, 1, 'Одеса']);
 is('відправити неоплачене', (await adm('order_sent', fo.id, { ttn: '1' })).error, 'late');
 is('оплачено', (await adm('order_paid', fo.id)).ok, true);
 is('номер відкрито після оплати', typeof (await call('zn_me', [S, first.token])).orders[0].num, 'number');
@@ -153,10 +161,12 @@ is('без ставок не продано', (await lot(2)).status, 'unsold'); 
 let w = (await sql(`select o.*, c.email from zn_orders o join zn_customers c on c.id = o.customer_id where lot_id = $1 order by o.id`, [L.id]));
 is('лот виграла найвища ставка', [L.status, w[0].email, w[0].amount], ['won', A.email, 1300]);
 is('від лота не відмовитись', (await call('zn_order', [S, A.token, w[0].ref, 'cancel', {}])).error, 'late');
+await call('zn_profile', [S, C.token, { ship: { by: 'np', to: 'branch', city: 'Луцьк', place: '3' } }]);
 await sql(`update zn_orders set pay_until = now() - interval '1 second' where id = $1`, [w[0].id]);
 await call('zn_state', [S, null]);
 w = (await sql(`select o.*, c.email, c.auction_blocked from zn_orders o join zn_customers c on c.id = o.customer_id where lot_id = $1 order by o.id`, [L.id]));
 is('не оплатив: лот у попередньої ставки', [w[1].email, w[1].amount, w[0].auction_blocked], [C.email, 1200, true]);
+is('виграний лот одразу з адресою з профілю', [w[0].ship, w[1].ship.city], [{}, 'Луцьк']);
 is('порушник не торгується', (await bid(A, L50, 100000)).error, 'blocked');
 await sql(`update zn_orders set pay_until = now() - interval '1 second' where id = $1`, [w[1].id]);
 await call('zn_state', [S, null]);

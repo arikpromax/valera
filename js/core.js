@@ -252,9 +252,15 @@
   }
   var login = function () { location.href = 'kabinet.html?back=' + encodeURIComponent(location.pathname.split('/').pop() + location.search); };
 
+  // чоловічок: контур у гостя, червоний до підтвердження особи, зелений після
+  function whoAmI() {
+    var me = Z.state && Z.state.me; if (!me) return { cls: '', name: '', tip: 'Увійти' };
+    var full = [me.first, me.last].filter(Boolean).join(' '), ok = me.verified ? 'особу підтверджено' : 'особу ще не підтверджено';
+    return { cls: me.verified ? ' me--ok' : ' me--no', first: me.first, name: full.length > 18 ? me.first + ' ' + me.last.charAt(0) + '.' : full || 'Профіль', tip: (full ? full + ', ' : 'Кабінет, ') + ok };
+  }
   var tel = function (p) { return 'tel:+' + String(p).replace(/\D/g, '').replace(/^0/, '380'); };
   function header() {
-    var h = $('#top'), page = document.body.dataset.nav || '', me = Z.state && Z.state.me, svc = list('services');
+    var h = $('#top'), page = document.body.dataset.nav || '', me = Z.state && Z.state.me, w = whoAmI(), svc = list('services');
     var item = function (p, name, sub) {
       return '<li class="' + (sub.length ? 'has' : '') + '"><a href="' + p + '.html"' + (p === page ? ' aria-current="page"' : '') + '>' + name + (sub.length ? icon('down') : '') + '</a>' +
         (sub.length ? '<ul>' + sub.map(function (s) { return '<li><a href="' + s[0] + '">' + esc(s[1]) + '</a></li>'; }).join('') + '</ul>' : '') + '</li>';
@@ -263,9 +269,10 @@
       '<nav class="nav" id="nav" aria-label="Розділи"><ul>' + item('index', 'Головна', []) + item('aukcion', 'Аукціон', []) +
       item('poslugy', 'Послуги', svc.map(function (s) { return ['posluha.html?id=' + s.id, s.title]; })) + item('pro-nas', 'Про нас', []) + '</ul></nav>' +
       '<form class="search" action="index.html" role="search"><input name="q" type="search" placeholder="Пошук..." aria-label="Пошук" value="' + esc(document.body.dataset.page === 'home' ? q('q') : '') + '"><button aria-label="Шукати">' + icon('search') + '</button></form>' +
-      '<div class="tools"><button class="find" type="button" aria-label="Пошук" aria-expanded="false">' + icon('search') + '</button><a class="tools__me" href="kabinet.html#profil" aria-label="' + (me ? 'Кабінет: ' + esc(me.first) : 'Увійти') + '" title="' + (me ? esc(me.first + ' ' + me.last) : 'Увійти') + '">' + icon('user') + '</a>' +
+      '<div class="tools' + (me ? ' tools--in' : '') + '"><button class="find" type="button" aria-label="Пошук" aria-expanded="false">' + icon('search') + '</button><a class="tools__me' + w.cls + '" href="kabinet.html#profil" aria-label="' + esc(w.tip) + '" title="' + esc(w.tip) + '">' + icon('user') + (me ? '<span>' + esc(w.name) + '</span>' : '') + '</a>' +
       '<a href="kabinet.html#zamovlennia" aria-label="Мої замовлення" title="Мої замовлення">' + icon('cart') + (me && me.wait ? '<b>' + me.wait + '</b>' : '') + '</a>' +
       '<button class="burger" type="button" aria-label="Меню" aria-controls="nav" aria-expanded="false">' + icon('menu') + '</button></div></div>';
+    bar();
     if (h.dataset.html === html) return; // не перемальовуємо щоразу: меню не закривається саме
     if (h.contains(document.activeElement) && document.activeElement.name === 'q') return; // людина друкує в пошуку
     h.dataset.html = html; h.innerHTML = html; document.body.classList.remove('menu', 'finding');
@@ -281,12 +288,13 @@
     var p = document.body.dataset.page, n = document.body.dataset.nav, b = $('#bar') || document.body.appendChild(Object.assign(document.createElement('nav'), { id: 'bar' }));
     var cur = p === 'kabinet' || p === 'zamovlennia' ? 'kabinet' : n;
     b.setAttribute('aria-label', 'Швидке меню');
-    b.innerHTML = [['index', 'Головна', 'home'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
-      return '<a href="' + i[0] + '.html"' + (i[0] === cur ? ' aria-current="page"' : '') + '>' + icon(i[2]) + i[1] + '</a>';
+    var w = whoAmI(), html = [['index', 'Головна', 'home'], ['aukcion', 'Аукціон', 'gavel'], ['poslugy', 'Послуги', 'pen'], ['kabinet', 'Профіль', 'user']].map(function (i) {
+      var my = i[0] === 'kabinet' && w.cls;
+      return '<a href="' + i[0] + '.html"' + (i[0] === cur ? ' aria-current="page"' : '') + (my ? ' class="' + w.cls.trim() + '" aria-label="' + esc(w.tip) + '"' : '') + '>' + icon(i[2]) + '<span>' + (my && w.first ? esc(w.first) : i[1]) + '</span></a>';
     }).join('');
+    if (b.dataset.html !== html) { b.dataset.html = html; b.innerHTML = html; }
   }
   function footer() {
-    bar();
     var soc = [['telegram', 'Telegram'], ['viber', 'Viber'], ['instagram', 'Instagram']].filter(function (s) { return /^(https?|viber):/.test(T(s[0])); });
     $('#foot').innerHTML = '<div class="wrap foot"><div><a class="logo" href="index.html"><img src="img/logo__luterra_sh.png" width="862" height="217" alt="' + esc(T('brand')) + '" loading="lazy"></a>' +
       (T('phone') ? '<a class="foot__tel" href="' + tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + (T('hours') ? '<p>' + esc(T('hours')) + '</p>' : '') + (T('email') ? '<a href="mailto:' + esc(T('email')) + '">' + esc(T('email')) + '</a>' : '') + '</div>' +

@@ -52,7 +52,8 @@ const env = {
   },
 };
 const post = async (x, d) => (await handle(new Request('http://x/', { method: 'POST', body: JSON.stringify({ site: S, token: x.token, ...d }) }), env)).json();
-const send = (x, file) => post(x, { file: Buffer.from(file).toString('base64') });
+const full = (x, file) => post(x, { file: Buffer.from(file).toString('base64') });
+const send = async (x, file) => { const { person: _, ...r } = await full(x, file); return r; }; // кого підтверджено, дивимось окремо
 const start = (x) => call('zn_kep_start', [S, x.token]);
 
 /* ---------- доступ ---------- */
@@ -79,7 +80,8 @@ is('змінений файл', (await send(a, signed(ivan, file.text + ' '))).e
 is('не підписаний', (await send(a, new TextEncoder().encode(file.text))).error, 'kep_file');
 is('після невдач не підтверджено', (await row(a)).v, false);
 const mine = signed(ivan, file.text);
-is('підтверджено', await send(a, mine), { ok: true });
+is('невдача нікого не називає', 'person' in await full(a, signed(ivan, file.text + ' ')), false);
+is('підтверджено, покупцю сказано кого', await full(a, mine), { ok: true, person: { last: 'Петренко', first: 'Іван', middle: 'Петрович', code: '1111111111', issuer: 'ПЕТРЕНКО ІВАН ПЕТРОВИЧ' } });
 is('ПІБ із підпису', await row(a), { l: 'Петренко', f: 'Іван', m: 'Петрович', via: 'kep', note: 'ПЕТРЕНКО ІВАН ПЕТРОВИЧ', v: true });
 is('код використано', (await sql(`select count(*) n from zn_kep where customer_id = $1`, [a.id]))[0].n, 0);
 is('той самий файл удруге', (await send(a, mine)).error, 'kep_done');
@@ -88,7 +90,8 @@ is('новий код уже не потрібен', (await start(a)).error, 'ke
 const all = JSON.stringify(await sql(`select row_to_json(x) j from zn_customers x`)) + JSON.stringify(await sql(`select row_to_json(x) j from zn_secrets x`));
 is('податкового номера в базі немає', all.includes('1111111111'), false);
 const me = (await call('zn_me', [S, a.token])).me;
-is('покупець бачить', [me.verified, me.via, 'tax_hash' in me], [true, 'kep', false]);
+is('покупець бачить', [me.verified, me.via, 'tax_hash' in me, me.code, me.issuer, !!me.verified_at], [true, 'kep', false, '1111', 'ПЕТРЕНКО ІВАН ПЕТРОВИЧ', true]);
+is('у стані для всіх сторінок цифр номера немає', 'code' in (await call('zn_state', [S, a.token])).me, false);
 await call('zn_profile', [S, a.token, { last: 'Інший', first: 'Хтось', phone: '0671234567' }]);
 is('імені після підпису не змінити', [(await row(a)).l, (await row(a)).f], ['Петренко', 'Іван']);
 
@@ -99,7 +102,7 @@ is('інша людина', await send(b, signed(olha, (await start(b)).text)), 
 const view = (await call('zn_admin_data', [site, 'customers', null], 'authenticated', own));
 const seen = (view.rows ?? view.customers ?? view.items ?? view.list ?? []).find?.((x) => x.id === a.id);
 is('власник бачить надавача, але не відбиток', [seen?.via, seen?.verified_note, JSON.stringify(view).includes('tax_hash')], ['kep', 'ПЕТРЕНКО ІВАН ПЕТРОВИЧ', false]);
-is('зняти підтвердження', (await adm('cust_unverify', a.id)).ok, true);
+is('зняти підтвердження', [(await adm('cust_unverify', a.id)).ok, (await sql(`select verified_code c from zn_customers where id = $1`, [a.id]))[0].c], [true, '']);
 is('після зняття людина підтверджується в іншому профілі', await send(c, signed(ivan, (await start(c)).text)), { ok: true });
 
 // двоє вкладок одночасно
@@ -121,6 +124,18 @@ is('невідомий ключ', (await post(g, { keys: ['a'.repeat(64)] })).er
 const got = await post(g, { keys: key.ids }); is('сертифікат знайдено', [got.ok, got.certs?.length], [true, 1]);
 is('підтверджено файлом ключа', [await send(g, seal(key.state, go.text, Date.parse(go.now), got.certs.map((c) => Buffer.from(c, 'base64')))), (await row(g)).l], [{ ok: true }, 'Шевчук']);
 is('після підтвердження пошук закрито', (await post(g, { keys: key.ids })).error, 'kep_done');
+
+/* ---------- реєстрація без ПІБ: його дає ключ ---------- */
+const reg = (n, x = {}) => call('zn_register', [S, { email: `n${n}@t.test`, password: 'password1', phone: '0672000500', ...x }]);
+const nameless = await reg(1); is('без ПІБ можна', nameless.ok, true);
+is('половина ПІБ не годиться', [(await reg(2, { last: 'Лише' })).error, (await reg(2, { middle: 'Іванович' })).error], ['name', 'name']);
+is('телефон зберігається й без ПІБ', (await call('zn_profile', [S, nameless.token, { last: '', first: '', middle: '', phone: '0672000501' }])).ok, true);
+is('половина ПІБ у профілі', (await call('zn_profile', [S, nameless.token, { last: 'Лише', phone: '0672000501' }])).error, 'name');
+const nid = (await sql(`select id from zn_customers where email = 'n1@t.test'`))[0].id;
+is('менеджер не підтверджує людину без імені', [(await adm('cust_verify', nid)).error, (await row({ id: nid })).v], ['name', false]);
+is('ключ вписує ПІБ сам', [await send(nameless, signed(person('Гнатюк', 'Марія Степанівна', '6666666666'), (await start(nameless)).text)), (await row({ id: nid })).l], [{ ok: true }, 'Гнатюк']);
+await text('kep_on', '0'); is('без ключів ПІБ обовʼязкове', (await reg(3)).error, 'name'); await text('kep_on', '1');
+await text('verify_required', '0'); is('купують без підтвердження: ПІБ обовʼязкове', (await reg(3)).error, 'name'); await text('verify_required', '1');
 
 /* ---------- межі ---------- */
 const last = person('Бондар', 'Юрій', '4444444444'), ft = (await start(f)).text;

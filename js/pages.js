@@ -465,11 +465,33 @@
     '<div class="fld">Файл ключа<label class="kkey__f"><input type="file" id="kkey-file" multiple><span class="btn btn--line">Обрати файл</span><b id="kkey-name">Key-6.dat, .jks, .pfx, .p12, .zs2 або .pk8</b></label></div>' +
     '<label class="fld">Пароль до ключа<input type="password" id="kkey-pass" autocomplete="off"></label>' +
     '<button class="btn btn--big" type="submit">Підтвердити особу</button><p class="kep__n" id="kkey-note" role="status"></p>' +
-    '<p class="mute">Файл ключа та пароль обробляються лише у вашому браузері й не передаються на наш сервер. Ми отримуємо готовий підпис, а з нього ваші ПІБ і податковий номер. Від номера зберігаємо тільки відбиток.</p></form>';
+    '<p class="mute">Файл ключа та пароль обробляються лише у вашому браузері й не передаються на наш сервер. Ми отримуємо готовий підпис, а з нього ваші ПІБ і податковий номер. Від номера зберігаємо відбиток і чотири останні цифри.</p></form>';
   var GOV = '<details class="gov"><summary>Підпис у Дії чи SmartID, а не у файлі?</summary><ol class="kep">' +
     '<li><b>Завантажте файл із вашим кодом</b><button class="btn btn--line" type="button" id="kep-take">Завантажити файл</button></li>' +
     '<li><b>Підпишіть його на id.gov.ua</b><p>Це державний сайт. Формат підпису лишіть той, який там запропоновано.</p><a class="btn btn--line" href="https://id.gov.ua/sign" target="_blank" rel="noopener">Відкрити id.gov.ua</a></li>' +
     '<li><b>Додайте підписаний файл сюди</b><label class="btn">Обрати файл<input type="file" id="kep-put" class="kep__f"></label><p class="kep__n" id="kep-note" role="status"></p></li></ol></details>';
+  // ПІБ бере сайт із ключа, тож при реєстрації його не питаємо
+  var fromKey = function () { return T('kep_on') === '1' && !!Z.state.verify; };
+
+  /* ---------- адреса доставки: однакова форма в профілі й у замовленні ---------- */
+  var TO = { branch: 'Відділення', locker: 'Поштомат', door: 'Курʼєр за адресою' };
+  var ship = {
+    fields: function (sh) {
+      var radio = function (n, v, t, def) { return '<label class="opt"><input type="radio" name="' + n + '" value="' + v + '"' + ((sh[n] || def) === v ? ' checked' : '') + '><span>' + t + '</span></label>'; };
+      return '<div class="opts">' + radio('by', 'np', 'Нова пошта', 'np') + radio('by', 'up', 'Укрпошта', 'np') + '</div><div class="opts">' + Object.keys(TO).map(function (k) { return radio('to', k, TO[k], 'branch'); }).join('') + '</div>' +
+        '<div class="two"><label class="fld">Місто або село<input name="city" autocomplete="address-level2" value="' + esc(sh.city) + '"></label><label class="fld"><span class="place">Відділення</span><input name="place" value="' + esc(sh.place) + '"></label></div><label class="fld">Коментар<input name="comment" value="' + esc(sh.comment) + '"><small>Необовʼязково</small></label>';
+    },
+    wire: function (f) {
+      var look = function () {
+        var up = $('[name=by][value=up]', f).checked, lock = $('[name=to][value=locker]', f); lock.closest('.opt').hidden = up; if (up && lock.checked) $('[name=to][value=branch]', f).checked = true;
+        var to = $('[name=to]:checked', f).value; $('.place', f).textContent = to === 'door' ? 'Вулиця, будинок, квартира' : to === 'locker' ? 'Номер поштомата' : up ? 'Індекс відділення' : 'Номер відділення';
+      };
+      look(); f.addEventListener('change', look);
+    },
+    read: function (f) { return { by: $('[name=by]:checked', f).value, to: $('[name=to]:checked', f).value, city: f.city.value, place: f.place.value, comment: f.comment.value }; },
+    text: function (sh) { return '<p class="addr"><b>' + (sh.by === 'up' ? 'Укрпошта' : 'Нова пошта') + ', ' + (TO[sh.to] || '').toLowerCase() + '</b><br>' + esc(sh.city) + ', ' + esc(sh.place) + (sh.comment ? '<br><span class="mute">' + esc(sh.comment) + '</span>' : '') + '</p>'; }
+  };
+
   P.kabinet = {
     title: function () { return Z.state.me ? 'Кабінет' : 'Вхід'; },
     draw: function (root) { this.root = root; Z.state.me ? this.inside() : this.door(Z.q('reg') === '1'); },
@@ -477,8 +499,10 @@
     door: function (reg) {
       var self = this;
       this.root.innerHTML = '<div class="wrap door"><div class="door__box"><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="' + !reg + '">Вхід</button><button type="button" role="tab" aria-selected="' + reg + '">Реєстрація</button></div><form id="door" novalidate>' +
-        (reg ? '<div class="two"><label class="fld">Прізвище<input name="last" autocomplete="family-name"></label><label class="fld">Імʼя<input name="first" autocomplete="given-name"></label></div><label class="fld">По батькові<input name="middle" autocomplete="additional-name"><small>Як у паспорті: на це імʼя піде посилка</small></label><label class="fld">Телефон<input name="phone" type="tel" autocomplete="tel" placeholder="067 123 45 67"></label>' : '') +
+        (reg && !fromKey() ? '<div class="two"><label class="fld">Прізвище<input name="last" autocomplete="family-name"></label><label class="fld">Імʼя<input name="first" autocomplete="given-name"></label></div><label class="fld">По батькові<input name="middle" autocomplete="additional-name"><small>Як у паспорті: на це імʼя піде посилка</small></label>' : '') +
+        (reg ? '<label class="fld">Телефон<input name="phone" type="tel" autocomplete="tel" placeholder="067 123 45 67"></label>' : '') +
         '<label class="fld">Електронна пошта<input name="email" type="email" autocomplete="email"></label><label class="fld">Пароль<input name="password" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' + (reg ? '<small>Щонайменше 8 знаків</small>' : '') + '</label>' +
+        (reg && fromKey() ? '<p class="mute">ПІБ вписувати не треба: воно підставиться з вашого ключа, коли підтвердите особу.</p>' : '') +
         '<button class="btn btn--big" type="submit">' + (reg ? 'Зареєструватися' : 'Увійти') + '</button>' +
         (reg ? '<p class="buy__n">Реєструючись, ви погоджуєтесь з <a href="umovy.html">правилами</a> та <a href="umovy.html#dani">обробкою персональних даних</a>.</p>' : '<p class="buy__n">Забули пароль? Подзвоніть нам' + (T('phone') ? ': <a href="' + Z.tel(T('phone')) + '">' + esc(T('phone')) + '</a>' : '') + ', видамо тимчасовий.</p>') + '</form></div></div>';
       $$('.tabs button', this.root).forEach(function (b, i) { b.addEventListener('click', function () { self.door(i === 1); }); });
@@ -486,7 +510,10 @@
         e.preventDefault(); var v = {}, b = $('button[type=submit]', this); $$('input', this).forEach(function (i) { v[i.name] = i.value; }); b.disabled = true;
         (reg ? Z.api('zn_register', { p_slug: 'znachky', p_data: v }) : Z.api('zn_login', { p_slug: 'znachky', p_email: v.email, p_password: v.password })).then(function (r) {
           b.disabled = false; if (!r.ok) return Z.say(Z.message(r), true);
-          Z.setToken(r.token); reg ? location.href = 'kabinet.html#profil' : self.back();
+          Z.setToken(r.token); if (!reg) return self.back();
+          // перехід на kabinet.html#profil із самого кабінету нічого не міняє, тому малюємо профіль тут же
+          var bk = Z.q('back'); history.replaceState(null, '', 'kabinet.html' + (bk ? '?back=' + encodeURIComponent(bk) : '') + '#profil');
+          self.just = true; Z.refresh().then(function () { self.inside(); window.scrollTo(0, 0); });
         });
       });
     },
@@ -496,6 +523,9 @@
         if (!r.ok) return self.door(false);
         var me = r.me, queue = r.queue || [], tabs = [['zamovlennia', 'Замовлення', r.orders.length + queue.length], ['stavky', 'Мої ставки', r.bids.length], ['zaiavky', 'Заявки', r.requests.length], ['profil', 'Профіль', 0]];
         var cur = tabs.some(function (t) { return '#' + t[0] === location.hash; }) ? location.hash.slice(1) : 'zamovlennia';
+        var fresh = self.fresh, seen = fresh || { last: me.last, first: me.first, middle: me.middle, issuer: me.issuer, code: me.code && '••••••' + me.code }; // повний номер є лише одразу після підпису
+        var facts = [['ПІБ', [seen.last, seen.first, seen.middle].filter(Boolean).join(' ')], ['Податковий номер', seen.code], ['Ключ видав', seen.issuer], ['Підтверджено', me.verified_at && Z.day(me.verified_at)]].filter(function (x) { return x[1]; });
+        var auto = !me.verified && fromKey(), hi = [me.first, me.last].filter(Boolean).join(' ') || 'Ваш кабінет';
         var ttl = function (id) { var s = findSeries(id); return s ? s.title : ''; }, run = function (id) { var s = findSeries(id); return s ? s.run : 1000; };
         var view = {
           zamovlennia: queue.map(function (x) {
@@ -509,14 +539,16 @@
           zaiavky: r.requests.map(function (q) {
             return '<div class="line"><span class="line__n">' + q.ref + '</span><span class="line__t"><b>' + esc(q.service) + '</b><small>' + (q.qty ? Z.plural(q.qty, 'штука', 'штуки', 'штук') + '. ' : '') + esc((q.choice || []).map(function (c) { return c.v; }).join(', ')) + '</small></span><span class="line__s">' + RST[q.status] + '</span><b class="line__p">' + (q.total ? money(q.total) : 'Рахуємо') + '</b></div>';
           }).join('') || '<p class="empty">Заявок на послуги ще немає. <a href="poslugy.html">Порахувати ціну</a></p>',
-          profil: '<div class="prof"><div class="verif' + (me.verified ? ' verif--ok' : '') + '"><h2>' + (me.verified ? icon('check') + 'Особу підтверджено' : 'Особу ще не підтверджено') + '</h2>' + (me.verified ? '<p>Можна купувати значки й торгуватися. ПІБ змінити не можна: на нього приходить посилка.</p>' : (T('kep_on') === '1' ? KEY + (T('kep_gov') === '1' ? GOV : '') + (T('verify_text') ? '<h3>Немає файлу ключа?</h3>' : '') : '') + Z.paras(T('verify_text'))) + '</div>' +
+          profil: '<div class="prof">' + (self.just && !me.verified ? '<p class="ok">' + icon('check') + 'Профіль створено. Лишився один крок: підтвердити особу.</p>' : '') + '<div class="verif' + (me.verified ? ' verif--ok' : '') + '"><h2>' + (me.verified ? icon('check') + 'Особу підтверджено' : 'Особу ще не підтверджено') + '</h2>' + (me.verified ? '<dl class="spec facts">' + facts.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>' + (fresh ? '<p class="mute">Повний номер видно лише зараз. У нас лишаються відбиток і чотири останні цифри.</p>' : '') +
+              '<p>Можна купувати значки й торгуватися. ПІБ змінити не можна: на нього приходить посилка.</p>' + (fresh ? '<a class="btn" href="' + (/^[a-z]+\.html(\?[\w=&-]*)?$/.test(Z.q('back')) ? esc(Z.q('back')) + '">Повернутися до покупки' : 'index.html#katalog">До випусків') + '</a>' : '') : (T('kep_on') === '1' ? KEY + (T('kep_gov') === '1' ? GOV : '') + (T('verify_text') ? '<h3>Немає файлу ключа?</h3>' : '') : '') + Z.paras(T('verify_text'))) + '</div>' +
             (me.blocked ? '<p class="warn">Профіль заблоковано. Напишіть нам, якщо це помилка.</p>' : me.auction_blocked ? '<p class="warn">Участь в аукціонах закрито: виграний лот не було оплачено.</p>' : '') +
             (r.keeps && r.keeps.length ? '<div class="keeps"><h2>Постійні номери</h2><p>Ці номери чекають на вас на старті кожного наступного значка серії.</p><ul>' + r.keeps.map(function (k) { return '<li><span>' + esc(k.theme) + '</span><b>№ ' + Z.no(k.num, k.run) + '</b></li>'; }).join('') + '</ul></div>' : '') +
-            '<form id="prof" novalidate><h2>Ваші дані</h2><div class="two">' + [['last', 'Прізвище'], ['first', 'Імʼя'], ['middle', 'По батькові']].map(function (f) { return '<label class="fld">' + f[1] + '<input name="' + f[0] + '" value="' + esc(me[f[0]]) + '"' + (me.verified ? ' readonly' : '') + '></label>'; }).join('') + '<label class="fld">Телефон<input name="phone" type="tel" value="+' + esc(me.phone) + '"></label></div><p class="mute">Пошта для входу: ' + esc(me.email) + '</p><button class="btn" type="submit">Зберегти</button></form>' +
+            '<form id="prof" novalidate><h2>Ваші дані</h2>' + (auto ? '<p class="mute">Прізвище, імʼя та по батькові заповняться самі, коли підтвердите особу ключем. Якщо файлу ключа немає, впишіть їх тут.</p>' : '') + '<div class="two">' + [['last', 'Прізвище'], ['first', 'Імʼя'], ['middle', 'По батькові']].map(function (f) { return '<label class="fld">' + f[1] + '<input name="' + f[0] + '" value="' + esc(me[f[0]]) + '"' + (me.verified ? ' readonly' : '') + '></label>'; }).join('') + '<label class="fld">Телефон<input name="phone" type="tel" value="+' + esc(me.phone) + '"></label></div><p class="mute">Пошта для входу: ' + esc(me.email) + '</p><button class="btn" type="submit">Зберегти</button></form>' +
+            '<form id="send" novalidate><h2>Куди відправляти</h2><p class="mute">Ця адреса сама підставиться в кожне нове замовлення. У замовленні її можна змінити.</p>' + ship.fields(me.ship || {}) + '<button class="btn" type="submit">Зберегти адресу</button></form>' +
             '<label class="news"><input type="checkbox" id="news"' + (me.news ? ' checked' : '') + '> Повідомляти листом про нові випуски</label>' +
             '<form id="pass" novalidate><h2>Змінити пароль</h2><div class="two"><label class="fld">Теперішній<input name="password" type="password" autocomplete="current-password"></label><label class="fld">Новий<input name="new_password" type="password" autocomplete="new-password"><small>Щонайменше 8 знаків</small></label></div><button class="btn btn--line" type="submit">Змінити</button></form></div>'
         };
-        self.root.innerHTML = '<div class="wrap cabin"><div class="cabin__h"><h1>' + esc(me.first + ' ' + me.last) + '</h1><button class="btn btn--line" id="out" type="button">Вийти</button></div>' +
+        self.root.innerHTML = '<div class="wrap cabin"><div class="cabin__h"><h1>' + esc(hi) + '</h1><button class="btn btn--line" id="out" type="button">Вийти</button></div>' +
           (me.verified || cur === 'profil' ? '' : '<p class="warn">Особу ще не підтверджено, тому купувати й торгуватися поки не можна. <a href="#profil">Як підтвердити</a></p>') +
           '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<a role="tab" href="#' + t[0] + '" aria-selected="' + (t[0] === cur) + '">' + t[1] + (t[2] ? ' <span>' + t[2] + '</span>' : '') + '</a>'; }).join('') + '</div><div class="cabin__v">' + view[cur] + '</div></div>';
         Z.tick();
@@ -525,12 +557,20 @@
           var f = $(id); if (f) f.addEventListener('submit', function (e) { e.preventDefault(); var v = {}; $$('input', f).forEach(function (i) { v[i.name] = i.value; }); Z.my('zn_profile', { p_data: v }).then(function (x) { Z.say(x.ok ? okText : x.error === 'login' ? 'Теперішній пароль не збігається.' : Z.message(x), !x.ok); if (x.ok) { Z.refresh(); if (id === '#pass') f.reset(); } }); });
         };
         self.key(); self.kep();
+        var send = $('#send'); if (send) {
+          ship.wire(send);
+          send.addEventListener('submit', function (e) {
+            e.preventDefault(); Z.my('zn_profile', { p_data: { ship: ship.read(send) } }).then(function (x) {
+              Z.say(x.ok ? 'Адресу збережено.' + (x.orders ? ' Додали її й до замовлень, де адреси ще не було.' : '') : Z.message(x), !x.ok);
+            });
+          });
+        }
         save('#prof', 'Збережено.'); save('#pass', 'Пароль змінено.');
         var nw = $('#news'); if (nw) nw.addEventListener('change', function () { Z.my('zn_profile', { p_data: { news: nw.checked } }).then(function (x) { Z.say(x.ok ? (nw.checked ? 'Повідомлятимемо про нові випуски.' : 'Більше не повідомлятимемо.') : Z.message(x), !x.ok); }); });
         window.onhashchange = function () { self.inside(); };
       });
     },
-    proven: function () { var self = this; Z.say('Особу підтверджено. Тепер можна купувати й торгуватися.'); Z.refresh().then(function () { self.inside(); }); },
+    proven: function (person) { var self = this; this.fresh = person || null; Z.say('Особу підтверджено. Тепер можна купувати й торгуватися.'); Z.refresh().then(function () { self.inside(); }); },
     // файл ключа й пароль → підпис у браузері → перевірка
     key: function () {
       var self = this, form = $('#kkey'); if (!form) return;
@@ -544,7 +584,7 @@
         go.disabled = true;
         Z.kepKey(Array.prototype.slice.call(file.files), pass.value, tell).then(function (r) {
           go.disabled = false; if (!r.ok) return tell(Z.message(r), true);
-          form.reset(); self.proven();
+          form.reset(); self.proven(r.person);
         });
       });
     },
@@ -566,7 +606,7 @@
         Z.kep(f).then(function (r) {
           put.disabled = false; put.value = ''; put.parentNode.classList.remove('is-busy');
           if (!r.ok) { note.className = 'kep__n kep__n--bad'; note.textContent = Z.message(r); return; }
-          self.proven();
+          self.proven(r.person);
         });
       });
     }
@@ -602,28 +642,25 @@
       Z.my('zn_me').then(function (r) { var o = r.ok && r.orders.find(function (x) { return x.ref === Z.q('ref'); }); if (!o) { root.innerHTML = '<div class="wrap empty"><h1>Замовлення не знайдено</h1><a class="btn" href="kabinet.html">До кабінету</a></div>'; return; } self.me = r.me; self.paint(o); });
     },
     paint: function (o) {
-      var self = this, s = findSeries(o.series) || { x: {}, run: 1000, title: o.title }, sh = o.ship || {}, step = { wait: 0, paid: 1, sent: 2, done: 3 }[o.status], can = o.status === 'wait' || o.status === 'paid';
-      var radio = function (n, v, t, def) { return '<label class="opt"><input type="radio" name="' + n + '" value="' + v + '"' + ((sh[n] || def) === v ? ' checked' : '') + '><span>' + t + '</span></label>'; };
+      var self = this, me = this.me, s = findSeries(o.series) || { x: {}, run: 1000, title: o.title }, sh = o.ship || {}, base = !!(me.ship || {}).city, step = { wait: 0, paid: 1, sent: 2, done: 3 }[o.status], can = o.status === 'wait' || o.status === 'paid';
+      var to = '<p class="mute">Отримувач: ' + esc([me.last, me.first, me.middle].filter(Boolean).join(' ')) + ', +' + esc(me.phone) + '</p>';
       this.root.innerHTML = '<div class="wrap prod"><div class="prod__pic"><div class="prod__main">' + Z.pic(s.image, s.title) + '</div>' + Z.tag(o.num, s.run, true) + (o.num ? '' : '<p class="prod__note">Номер відкриється після оплати</p>') + '</div>' +
         '<div class="prod__info"><p class="crumbs"><a href="kabinet.html">Кабінет</a></p><h1>' + (Z.q('new') === '1' && o.status === 'wait' ? 'Значок відкладено для вас' : 'Замовлення ' + o.ref) + '</h1><p>' + esc(o.title) + (o.kind === 'lot' ? ', виграний лот' : '') + '</p>' +
         (o.status === 'cancelled' ? '<p class="warn">' + (WHY[o.reason] || OST.cancelled) + '</p><a class="btn" href="' + Z.serUrl({ id: o.series }) + '">До значка</a>' :
           '<ol class="track">' + ['Оплата', 'Готуємо', 'В дорозі', 'Отримано'].map(function (t, i) { return '<li' + (i < step ? ' class="was"' : i === step ? ' class="is" aria-current="step"' : '') + '>' + t + '</li>'; }).join('') + '</ol>' +
           '<div class="buy"><p class="price">' + money(o.amount) + '</p>' + (o.status === 'wait' ? '<p class="count">На оплату лишилось ' + Z.until(o.pay_until) + '</p><button class="btn btn--big" disabled>Оплатити карткою</button>' + Z.paras(T('pay_text')).replace(/<p>/g, '<p class="buy__n">') : '<p class="ok">' + icon('check') + OST[o.status] + '</p>' + (o.ttn ? '<p>Накладна: <b>' + esc(o.ttn) + '</b></p>' : '')) + '</div>' +
-          (can ? '<form id="ship" novalidate><h2>Куди відправити</h2><div class="opts">' + radio('by', 'np', 'Нова пошта', 'np') + radio('by', 'up', 'Укрпошта', 'np') + '</div><div class="opts">' + radio('to', 'branch', 'Відділення', 'branch') + radio('to', 'locker', 'Поштомат', 'branch') + radio('to', 'door', 'Курʼєр за адресою', 'branch') + '</div>' +
-            '<div class="two"><label class="fld">Місто або село<input name="city" autocomplete="address-level2" value="' + esc(sh.city) + '"></label><label class="fld"><span id="placel">Відділення</span><input name="place" value="' + esc(sh.place) + '"></label></div><label class="fld">Коментар<input name="comment" value="' + esc(sh.comment) + '"><small>Необовʼязково</small></label>' +
-            '<p class="mute">Отримувач: ' + esc([this.me.last, this.me.first, this.me.middle].filter(Boolean).join(' ')) + ', +' + esc(this.me.phone) + '</p><button class="btn" type="submit">Зберегти адресу</button></form>' : sh.city ? '<p>' + (sh.by === 'up' ? 'Укрпошта' : 'Нова пошта') + ': ' + esc(sh.city) + ', ' + esc(sh.place) + '</p>' : '') +
+          (can && sh.city ? '<div class="sent" id="sent"><h2>Куди відправити</h2>' + ship.text(sh) + to + '<button class="btn btn--line" type="button" id="move">Змінити</button></div>' : '') +
+          (can ? '<form id="ship" novalidate' + (sh.city ? ' hidden' : '') + '><h2>Куди відправити</h2>' + ship.fields(sh.city ? sh : me.ship || {}) + (sh.city ? '' : to) +
+            '<label class="news"><input type="checkbox" name="keep"' + (base ? '' : ' checked') + '> ' + (base ? 'Зробити основною адресою в профілі' : 'Запамʼятати для наступних замовлень') + '</label><button class="btn" type="submit">Зберегти адресу</button></form>' : sh.city ? '<div class="sent">' + ship.text(sh) + '</div>' : '') +
           (o.status === 'wait' && o.kind === 'series' ? '<p class="cancel"><button type="button" class="link" id="cancel">Скасувати замовлення</button></p>' : '')) + '</div></div>';
       Z.tick();
       var f = $('#ship');
       if (f) {
-        var look = function () {
-          var up = $('[name=by][value=up]', f).checked, lock = $('[name=to][value=locker]', f); lock.closest('.opt').hidden = up; if (up && lock.checked) $('[name=to][value=branch]', f).checked = true;
-          var to = $('[name=to]:checked', f).value; $('#placel').textContent = to === 'door' ? 'Вулиця, будинок, квартира' : to === 'locker' ? 'Номер поштомата' : up ? 'Індекс відділення' : 'Номер відділення';
-        };
-        look(); f.addEventListener('change', look);
+        ship.wire(f);
+        if ($('#move')) $('#move').addEventListener('click', function () { $('#sent').hidden = true; f.hidden = false; f.city.focus(); });
         f.addEventListener('submit', function (e) {
-          e.preventDefault(); var v = { by: $('[name=by]:checked', f).value, to: $('[name=to]:checked', f).value, city: f.city.value, place: f.place.value, comment: f.comment.value };
-          Z.my('zn_order', { p_ref: o.ref, p_action: 'ship', p_data: v }).then(function (r) { Z.say(r.ok ? 'Адресу збережено.' : Z.message(r), !r.ok); });
+          e.preventDefault(); var v = ship.read(f); v.keep = f.keep.checked;
+          Z.my('zn_order', { p_ref: o.ref, p_action: 'ship', p_data: v }).then(function (r) { Z.say(r.ok ? 'Адресу збережено.' : Z.message(r), !r.ok); if (r.ok) self.draw(self.root); });
         });
       }
       if ($('#cancel')) $('#cancel').addEventListener('click', function () {
