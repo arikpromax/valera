@@ -14,6 +14,7 @@
   function stock(s) {
     if (s.state === 'closed') return 'Продаж завершено';
     if (s.state === 'sold') return 'Тираж розкуплено';
+    if (s.state === 'queue') return 'Усі значки відкладено, ще не оплачено ' + s.unpaid;
     if (s.state === 'plan') return 'Тираж ' + s.run + ', дату старту оголосимо';
     if (s.state === 'soon') return 'Старт ' + Z.when(s.starts);
     return 'Залишилось ' + s.left + ' з ' + s.total;
@@ -52,19 +53,25 @@
   }
 
   /* ---------- головна ---------- */
-  var STATE = { open: 'В наявності', soon: 'Незабаром', plan: 'Незабаром', sold: 'Розкуплено', closed: 'Завершено', set: 'Аукціон' };
+  var STATE = { open: 'В наявності', soon: 'Незабаром', plan: 'Незабаром', queue: 'Є черга', sold: 'Розкуплено', closed: 'Завершено', set: 'Аукціон' };
   var lineHead = function (title, link) { return '<div class="lh"><h2>' + esc(title) + '</h2><i></i>' + (link || '') + '</div>'; };
   // куди веде плитка: сторінка або перша послуга з таким кодом
   function target(v) {
     if (/^svc:/.test(v)) { var s = Z.list('services').find(function (i) { return i.extra.catkey === v.slice(4); }); return s ? 'posluha.html?id=' + s.id : 'poslugy.html'; }
     return !v || v === 'serii' ? '#katalog' : /^[a-z-]+$/.test(v) ? v + '.html' : '#katalog'; // каталог — на цій самій сторінці
   }
-  // купити з картки або зі сторінки випуску: значок одразу відкладається, далі оплата
+  var people = function (n) { return Z.plural(n, 'людина', 'людини', 'людей'); };
+  var ahead = function (n) { return n ? 'Перед вами ' + people(n) + '.' : 'Ви перші в черзі.'; };
+  // купити з картки або зі сторінки випуску: значок одразу відкладається, далі оплата; розібрали — місце в черзі
   function buy(id, b, num) {
     if (!Z.state.me) return Z.login();
     if (Z.state.verify && !Z.state.me.verified) { location.href = 'kabinet.html#profil'; return; }
     b.disabled = true;
     Z.my('zn_buy', num ? { p_series: id, p_num: num } : { p_series: id }).then(function (r) {
+      if (r.queue) {
+        if (document.body.dataset.page !== 'seriia') { location.href = Z.serUrl({ id: id }); return; }
+        b.disabled = false; Z.say('Ви в черзі. ' + ahead(r.queue.ahead)); Z.refresh(); return;
+      }
       if (r.ok || r.error === 'already') { location.href = 'zamovlennia.html?ref=' + r.ref + (r.ok ? '&new=1' : ''); return; }
       b.disabled = false; Z.say(Z.message(r), true); Z.refresh();
     });
@@ -104,7 +111,7 @@
   }
 
   /* ---------- каталог на головній: вкладки тем, рядок із фільтрами й квадратні картки ---------- */
-  var SALE = { open: 'Можна купити', soon: 'Незабаром', over: 'Розкуплено або завершено' }, SALE_OF = { open: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over', set: '' };
+  var SALE = { open: 'Можна купити', soon: 'Незабаром', over: 'Розкуплено або завершено' }, SALE_OF = { open: 'open', queue: 'open', soon: 'soon', plan: 'soon', sold: 'over', closed: 'over', set: '' };
   var shop = {
     mount: function (root) {
       var self = this, w = this.w = Z.q('q').trim().toLowerCase();
@@ -153,7 +160,7 @@
     },
     live: function () {
       var f = this.f, w = this.w, themes = this.values('theme'), base = this.pick('theme'), seg = $('#themes');
-      var rank = { open: 0, soon: 1, plan: 2, set: 2, sold: 3, closed: 4 }, by = { first: function (a, b) { return rank[a.state] - rank[b.state]; }, low: function (a, b) { return a.price - b.price; }, high: function (a, b) { return b.price - a.price; } }[this.sort];
+      var rank = { open: 0, queue: 0, soon: 1, plan: 2, set: 2, sold: 3, closed: 4 }, by = { first: function (a, b) { return rank[a.state] - rank[b.state]; }, low: function (a, b) { return a.price - b.price; }, high: function (a, b) { return b.price - a.price; } }[this.sort];
       seg.hidden = !themes.length;
       put(seg, [''].concat(themes).map(function (t) { return '<button type="button" data-v="' + esc(t) + '" aria-pressed="' + (f.theme === t) + '">' + esc(t || 'Усі') + '<i>' + base.filter(function (s) { return !t || s.x.theme === t; }).length + '</i></button>'; }).join(''));
       var a = this.pick().sort(by), on = (f.metal ? 1 : 0) + (f.state ? 1 : 0), b = $('#fopen b');
@@ -171,7 +178,8 @@
 
   /* ---------- сторінка значка: зверху «Купити», нижче номери з аукціону рядками ---------- */
   P.seriia = {
-    every: 4000,
+    // тисячі відкритих сторінок: питаємо базу рідше, коли торгів немає, і не всі разом
+    every: function () { var s = findSeries(P.seriia.id); return (s && s.lots && Z.lotsOf(s.id).some(Z.isOpen) ? 5000 : s && (s.state === 'open' || s.state === 'queue') ? 9000 : 20000) * (0.85 + Math.random() * 0.3); },
     title: function () { var s = findSeries(Z.q('id')); return s ? s.title : 'Значок'; },
     draw: function (root) {
       var s = findSeries(Z.q('id')), self = this; this.id = s && s.id;
@@ -186,7 +194,9 @@
         '<section class="wrap sec" id="numbers"><div class="sec__h"><h2>' + esc(T('numbers_title')) + '</h2><div>' + Z.paras(T('numbers_text')) + '</div></div><div id="wall"></div></section>';
       $$('.thumbs button', root).forEach(function (b) { b.addEventListener('click', function () { $('.prod__main').innerHTML = Z.pic(b.dataset.u, s.title); }); });
       if (s.run > 0 && s.run <= 3000 && !s.set) { wireWall($('#wall')); loadSold(s).then(function () { $('#wall').innerHTML = wallBox(findSeries(s.id)); }); } else $('#numbers').remove();
-      $('#buy').addEventListener('click', function (e) { var b = e.target.closest('[data-do="buy"]'); if (b) buy(self.id, b); });
+      $('#buy').addEventListener('click', function (e) { var b = e.target.closest('[data-do="buy"]'); if (b) buy(self.id, b);
+        if (e.target.closest('[data-do="leave"]')) Z.ask('Вийти з черги?', 'Місце не збережеться: якщо передумаєте, станете в кінець.', 'Так, вийти').then(function (y) { if (y) Z.my('zn_leave', { p_series: self.id }).then(function (r) { if (!r.ok) Z.say(Z.message(r), true); Z.refresh(); }); });
+      });
       var pick = $('#pick');
       pick.addEventListener('click', function (e) {
         var x = findSeries(self.id);
@@ -217,16 +227,23 @@
           (part.length ? '<ul class="set-list">' + part.map(function (x) { return '<li><a href="' + Z.serUrl(x) + '">' + esc(x.title) + '</a></li>'; }).join('') + '</ul>' : ''));
         put('#pick', ''); bidding.live(); return;
       }
-      if (s.mine) { btn = '<a class="btn btn--big" href="zamovlennia.html?ref=' + s.mine + '">Ви вже придбали цей значок</a>'; note.push('Торгуватися за номери можна й далі.'); }
+      var wait = s.state === 'queue', lineUp = (s.waiting ? 'У черзі ' + people(s.waiting) + '.' : 'Черги ще немає, ви будете першими.') + ' Якщо хтось не оплатить вчасно, значок перейде наступному.';
+      if (s.mine && s.hold) { btn = '<p class="count">Значок відкладено для вас. На оплату лишилось ' + Z.until(s.hold) + '</p><a class="btn btn--big" href="zamovlennia.html?ref=' + s.mine + '">Перейти до оплати</a>'; note.push('Не оплатите вчасно, значок перейде наступному в черзі.'); }
+      else if (s.mine) { btn = '<a class="btn btn--big" href="zamovlennia.html?ref=' + s.mine + '">Ви вже придбали цей значок</a>'; note.push('Торгуватися за номери можна й далі.'); }
+      else if (s.queue && s.state !== 'closed') {
+        btn = '<div class="queue"><p class="queue__n"><b>' + (s.queue.ahead + 1) + '</b><span>ваше місце в черзі</span></p><p>' + ahead(s.queue.ahead) + (s.queue.unpaid ? '' : ' Чекаємо, чи викуплять закріплені постійні номери.') + '</p>' +
+          '<p>Щойно хтось не оплатить вчасно, значок перейде наступному. Коли підійде ваша черга, він відкладеться для вас.</p>' + (s.queue.unpaid && s.queue.ahead >= s.queue.unpaid ? '<p>Перед вами більше людей, ніж неоплачених значків, тож шанс невеликий.</p>' : '') + '<button type="button" class="link" data-do="leave">Вийти з черги</button></div>';
+        note.push('Сторінку можна закрити, місце збережеться. Заглядайте в <a href="kabinet.html">кабінет</a>.');
+      }
       else if (s.state === 'closed' || s.state === 'sold') btn = '<button class="btn btn--big" disabled>' + stock(s) + '</button>';
       else if (s.state === 'plan') { btn = '<button class="btn btn--big" disabled>Дату старту оголосимо</button>'; if (!me) note.push('<a href="kabinet.html?reg=1">Зареєструйтесь заздалегідь</a>, щоб у день старту лишалось тільки натиснути «Купити».'); }
       else if (s.state === 'soon') { btn = '<p class="count">До старту ' + Z.until(s.starts) + '</p><button class="btn btn--big" disabled>Старт ' + Z.when(s.starts) + '</button>'; note.push(me ? (me.verified || !Z.state.verify ? 'Ваш профіль готовий, чекаємо старту.' : 'Встигніть <a href="kabinet.html#profil">підтвердити особу</a> до старту.') : '<a href="kabinet.html?reg=1">Зареєструйтесь заздалегідь</a>: це робиться один раз.'); }
-      else if (!me) { btn = '<button class="btn btn--big" data-do="buy">Увійти, щоб купити</button>'; note.push('Один такий значок в одні руки. Номер випаде випадково.'); }
+      else if (!me) { btn = '<button class="btn btn--big" data-do="buy">Увійти, щоб ' + (wait ? 'стати в чергу' : 'купити') + '</button>'; note.push(wait ? lineUp : 'Один такий значок в одні руки. Номер випаде випадково.'); }
       else if (Z.state.verify && !me.verified) { btn = '<a class="btn btn--big" href="kabinet.html#profil">Підтвердити особу</a>'; note.push('Купити можуть лише підтверджені покупці. Це робиться один раз.'); }
-      else { btn = '<button class="btn btn--big" data-do="buy">' + (k ? 'Купити свій № ' + kn : 'Купити') + '</button>'; note.push(k ? 'Цей номер закріплений за вами з першого значка серії.' : 'Один такий значок в одні руки. Номер випаде випадково.'); }
+      else { btn = '<button class="btn btn--big" data-do="buy">' + (k ? 'Купити свій № ' + kn : wait ? 'Стати в чергу' : 'Купити') + '</button>'; note.push(!k && wait ? lineUp : k ? 'Цей номер закріплений за вами з першого значка серії.' : 'Один такий значок в одні руки. Номер випаде випадково.'); }
       if (k && !s.mine && s.state !== 'closed' && s.state !== 'sold') note.unshift('Ваш постійний № ' + Z.no(k.num, s.run) + ' чекає на вас до ' + Z.when(k.until) + '.');
       if (s.pre && !s.mine && s.state !== 'closed') note.push('Передзамовлення: відправимо ' + esc(s.pre) + '.');
-      put('#buy', '<p class="price">' + (s.price ? money(s.price) : '<span class="price__no">Ціну оголосимо</span>') + '</p>' + (s.state === 'open' || s.state === 'sold' ? '<p class="left"><span class="bar"><i style="width:' + (s.total ? Math.round((s.total - s.left) / s.total * 100) : 0) + '%"></i></span>' + stock(s) + '</p>' : '') + btn + note.map(function (n) { return '<p class="buy__n">' + n + '</p>'; }).join(''));
+      put('#buy', '<p class="price">' + (s.price ? money(s.price) : '<span class="price__no">Ціну оголосимо</span>') + '</p>' + (s.state === 'open' || s.state === 'sold' || wait ? '<p class="left"><span class="bar"><i style="width:' + (s.total ? Math.round((s.total - s.left) / s.total * 100) : 0) + '%"></i></span>' + stock(s) + '</p>' : '') + btn + note.map(function (n) { return '<p class="buy__n">' + n + '</p>'; }).join(''));
       // свій номер за доплату: форма живе в #pick, тож оновлення залишку її не стирає
       var canPick = Z.state.pick > 0 && s.state === 'open' && !s.mine && me && (me.verified || !Z.state.verify);
       put('#pick', canPick ? '<button type="button" class="pick-l" data-do="pick">Обрати свій номер за +' + money(Z.state.pick) + '</button>' : '');
@@ -468,13 +485,15 @@
       var self = this;
       Z.my('zn_me').then(function (r) {
         if (!r.ok) return self.door(false);
-        var me = r.me, tabs = [['zamovlennia', 'Замовлення', r.orders.length], ['stavky', 'Мої ставки', r.bids.length], ['zaiavky', 'Заявки', r.requests.length], ['profil', 'Профіль', 0]];
+        var me = r.me, queue = r.queue || [], tabs = [['zamovlennia', 'Замовлення', r.orders.length + queue.length], ['stavky', 'Мої ставки', r.bids.length], ['zaiavky', 'Заявки', r.requests.length], ['profil', 'Профіль', 0]];
         var cur = tabs.some(function (t) { return '#' + t[0] === location.hash; }) ? location.hash.slice(1) : 'zamovlennia';
         var ttl = function (id) { var s = findSeries(id); return s ? s.title : ''; }, run = function (id) { var s = findSeries(id); return s ? s.run : 1000; };
         var view = {
-          zamovlennia: r.orders.map(function (o) {
+          zamovlennia: queue.map(function (x) {
+            return '<a class="line" href="' + Z.serUrl({ id: x.series }) + '"><span class="line__n">' + (x.ahead + 1) + '-й</span><span class="line__t"><b>' + esc(x.title) + '</b><small>Черга на значок. ' + ahead(x.ahead) + '</small></span><span class="line__s">Чекаємо, чи звільниться</span><b class="line__p"></b></a>';
+          }).join('') + r.orders.map(function (o) {
             return '<a class="line" href="zamovlennia.html?ref=' + o.ref + '"><span class="line__n">' + (o.num ? '№ ' + Z.no(o.num, run(o.series)) : '№ ?') + '</span><span class="line__t"><b>' + esc(o.title) + '</b><small>' + (o.kind === 'lot' ? 'Аукціон, ' : o.how === 'keep' ? 'Постійний номер, ' : o.how === 'pick' ? 'Обраний номер, ' : '') + o.ref + ' від ' + Z.day(o.created_at) + '</small></span><span class="line__s">' + (o.status === 'cancelled' ? WHY[o.reason] || OST.cancelled : OST[o.status]) + (o.status === 'wait' ? '<small>лишилось ' + Z.until(o.pay_until) + '</small>' : '') + '</span><b class="line__p">' + money(o.amount) + '</b></a>';
-          }).join('') || '<p class="empty">Замовлень ще немає. <a href="index.html#katalog">До випусків</a></p>',
+          }).join('') || (queue.length ? '' : '<p class="empty">Замовлень ще немає. <a href="index.html#katalog">До випусків</a></p>'),
           stavky: r.bids.map(function (b) {
             return '<a class="line" href="' + Z.lotUrl({ id: b.lot, series: b.series }) + '"><span class="line__n line__n--lot">' + Z.no(b.num, run(b.series)) + '</span><span class="line__t"><b>' + esc(ttl(b.series)) + '</b><small>Ваша ставка ' + money(b.my) + '</small></span><span class="line__s">' + (b.status === 'open' ? (b.lead ? 'Ваша найвища' : 'Перебили') + '<small>' + Z.until(b.ends_at) + '</small>' : b.lead && b.status !== 'unsold' ? 'Ви виграли' : 'Завершено') + '</span><b class="line__p">' + money(b.price) + '</b></a>';
           }).join('') || '<p class="empty">Ви ще не торгувалися. <a href="aukcion.html">До аукціону</a></p>',
@@ -558,7 +577,7 @@
         });
       }
       if ($('#cancel')) $('#cancel').addEventListener('click', function () {
-        Z.ask('Скасувати замовлення?', 'Значок повернеться в продаж. Якщо купуватимете знову, номер випаде інший.', 'Так, скасувати').then(function (y) { if (y) Z.my('zn_order', { p_ref: o.ref, p_action: 'cancel', p_data: {} }).then(function (r) { if (!r.ok) Z.say(Z.message(r), true); self.draw(self.root); }); });
+        Z.ask('Скасувати замовлення?', 'Значок перейде наступному в черзі або повернеться в продаж. Якщо купуватимете знову, номер випаде інший.', 'Так, скасувати').then(function (y) { if (y) Z.my('zn_order', { p_ref: o.ref, p_action: 'cancel', p_data: {} }).then(function (r) { if (!r.ok) Z.say(Z.message(r), true); self.draw(self.root); }); });
       });
     }
   };

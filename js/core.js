@@ -83,8 +83,15 @@
   }
   function takeState(j) {
     if (!j.ok) return false;
+    var was = (Z.state && Z.state.series) || [];
     Z.state = j; Z.skew = new Date(j.now).getTime() - Date.now();
     if (token() && !j.me) store.set(TOKEN, null); // сесія закінчилась
+    // стояв у черзі, а тепер ні: підійшла черга або все вже оплачено
+    j.series.forEach(function (n) {
+      var p = was.find(function (x) { return x.id === n.id; }); if (!p || !p.queue || n.queue) return;
+      if (n.mine) { document.title = 'Ваша черга підійшла!'; say('Ваша черга підійшла! Значок відкладено для вас, лишилось оплатити.'); }
+      else if (!n.unpaid) say('Усі значки оплачено, чергу закрито.');
+    });
     return true;
   }
   var liveOf = function (id) { return ((Z.state && Z.state.series) || []).find(function (s) { return s.id === id; }) || null; };
@@ -94,17 +101,20 @@
   function seriesAll() {
     return list('series').map(function (i) {
       var l = liveOf(i.id) || {}, s = { id: i.id, title: i.title, text: i.text, image: i.image, x: i.extra, run: l.run || 0, total: l.total || 0, left: l.left || 0, price: l.price || 0, starts: l.starts_at, mine: l.mine, lots: l.lots || 0,
+        hold: l.hold || null, unpaid: l.unpaid || 0, waiting: l.waiting || 0, queue: l.queue || null, // hold: до якого часу чекаємо оплату; queue: місце покупця в черзі
         set: on(i.extra.set), keep: l.keep || null, pre: String(i.extra.preorder || '').trim() }; // set: повний набір серії, keep: постійний номер покупця
-      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? 'sold' : 'open';
+      s.state = l.closed ? 'closed' : s.set ? 'set' : !s.starts ? 'plan' : new Date(s.starts) > now() ? 'soon' : s.left < 1 ? (s.unpaid ? 'queue' : 'sold') : 'open';
       return s;
     });
   }
 
   var loop = { ms: 20000, fn: null, timer: 0 };
   function refresh() { return my('zn_state').then(function (j) { if (takeState(j)) { header(); if (loop.fn) loop.fn(); } return j; }); }
+  // хто стоїть у черзі, той дізнається про свій значок, навіть якщо вкладка у фоні
+  var inQueue = function () { return ((Z.state && Z.state.series) || []).some(function (s) { return s.queue; }); };
   function tickState() {
     clearTimeout(loop.timer);
-    loop.timer = setTimeout(function () { (document.hidden ? Promise.resolve() : refresh()).then(tickState); }, typeof loop.ms === 'function' ? loop.ms() : loop.ms);
+    loop.timer = setTimeout(function () { (document.hidden && !inQueue() ? Promise.resolve() : refresh()).then(tickState); }, typeof loop.ms === 'function' ? loop.ms() : loop.ms);
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Z.state) refresh(); });
 
@@ -119,7 +129,9 @@
       var ms = new Date(t.dataset.until) - now(), s = left(ms);
       if (t.textContent !== s) t.textContent = s;
       t.classList.toggle('hot', ms > 0 && ms < 300000);
-      if (ms <= 0 && !t.dataset.over) { t.dataset.over = '1'; setTimeout(refresh, 700); }
+      if (ms <= 0 && !t.dataset.over) { // кнопка відкривається одразу, а базу питаємо не всі в ту саму мить
+        t.dataset.over = '1'; if (loop.fn) setTimeout(loop.fn, 50); setTimeout(refresh, 700 + Math.random() * 2500);
+      }
     });
   }
   setInterval(tick, 1000);

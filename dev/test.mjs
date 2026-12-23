@@ -1,4 +1,5 @@
-/* Перевірка логіки на окремій базі znachky_test:  node dev/test.mjs */
+/* Перевірка логіки на окремій базі znachky_test:  node dev/test.mjs
+   Черга на значок — окремо, можна одночасно:         node dev/test-queue.mjs */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ const DEV = path.dirname(fileURLToPath(import.meta.url));
 process.env.ZN_DB = 'znachky_test';
 execFileSync(process.execPath, [path.join(DEV, 'reset.mjs'), '--clean'], { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] });
 pg.types.setTypeParser(20, Number);
-const db = new pg.Pool({ host: 'localhost', user: 'postgres', database: 'znachky_test', max: 60 });
+const db = new pg.Pool({ host: 'localhost', user: 'postgres', database: 'znachky_test', max: 40 });
 const calc = { module: { exports: {} } }; vm.runInNewContext(fs.readFileSync(path.join(DEV, '..', 'js', 'calc.js'), 'utf8'), calc);
 const { quote } = calc.module.exports;
 
@@ -89,18 +90,20 @@ const when = { starts_at: '2026-01-01T12:00', ends_at: '2099-01-01T12:00' };
 const add = await adm('lots_add', s1, { nums: [1, 2, 7, 50, 7, 101, 100], start: '1000', step: '100', ...when });
 is('лоти додано, музейний і сотню не можна', [add.added, add.skipped], [3, [{ num: 1, why: 'музейний фонд' }, { num: 100, why: 'сотні йдуть у повний набір після серії' }, { num: 101, why: 'немає в тиражі' }]]);
 
-const crowd = []; for (let i = 0; i < 160; i++) crowd.push(await buyer());
+const crowd = await Promise.all(Array.from({ length: 160 }, () => buyer())); // разом: паролі рахуються на всіх ядрах
 const t0 = Date.now();
 const res = await Promise.all(crowd.flatMap((b) => [call('zn_buy', [S, b.token, s1]), call('zn_buy', [S, b.token, s1])])); // кожен тисне двічі
 const ms = Date.now() - t0;
-is('продано рівно тираж без лотів, музею й сотні', res.filter((r) => r.ok).length, 95);
-is('решті відповідь «розкуплено» або «вже є»', [...new Set(res.filter((r) => !r.ok).map((r) => r.error))].sort(), ['already', 'soldout']);
+is('продано рівно тираж без лотів, музею й сотні', res.filter((r) => r.ref && r.ok).length, 95);
+is('решті «вже є» або місце в черзі', [...new Set(res.filter((r) => !r.ref || !r.ok).map((r) => r.error || (r.queue ? 'черга' : JSON.stringify(r))))].sort(), ['already', 'черга']);
+is('у черзі решта, кожен раз', (await sql(`select count(*)::int n, count(distinct customer_id)::int c from zn_queue where status = 'wait'`))[0], { n: 65, c: 65 });
+await sql(`delete from zn_queue`); // саму чергу перевіряє dev/test-queue.mjs
 const o = await sql(`select num, customer_id from zn_orders`);
 is('номери не повторюються', new Set(o.map((r) => r.num)).size, 95);
 is('у кожного один значок', new Set(o.map((r) => r.customer_id)).size, 95);
 is('лоти, музей і сотня не потрапили в тираж', o.some((r) => [1, 2, 7, 50, 100].includes(r.num)), false);
 
-const lucky = crowd[res.findIndex((r) => r.ok) >> 1], mine = (await call('zn_me', [S, lucky.token])).orders[0];
+const lucky = crowd[res.findIndex((r) => r.ok && r.ref) >> 1], mine = (await call('zn_me', [S, lucky.token])).orders[0];
 is('номер до оплати сховано', mine.num, null);
 is('на мапі лише оплачені', (await call('zn_numbers', [S, s1])).sold.length, 0);
 is('чуже замовлення не скасувати', (await call('zn_order', [S, first.token, mine.ref, 'cancel', {}])).error, 'order');
