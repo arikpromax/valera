@@ -479,16 +479,17 @@
     fields: function (sh) {
       var radio = function (n, v, t, def) { return '<label class="opt"><input type="radio" name="' + n + '" value="' + v + '"' + ((sh[n] || def) === v ? ' checked' : '') + '><span>' + t + '</span></label>'; };
       return '<div class="opts">' + radio('by', 'np', 'Нова пошта', 'np') + radio('by', 'up', 'Укрпошта', 'np') + '</div><div class="opts">' + Object.keys(TO).map(function (k) { return radio('to', k, TO[k], 'branch'); }).join('') + '</div>' +
-        '<div class="two"><label class="fld">Місто або село<input name="city" autocomplete="address-level2" value="' + esc(sh.city) + '"></label><label class="fld"><span class="place">Відділення</span><input name="place" value="' + esc(sh.place) + '"></label></div><label class="fld">Коментар<input name="comment" value="' + esc(sh.comment) + '"><small>Необовʼязково</small></label>';
+        '<div class="where"></div><label class="fld">Коментар<input name="comment" value="' + esc(sh.comment) + '"><small>Необовʼязково</small></label>';
     },
-    wire: function (f) {
-      var look = function () {
+    // область, місто й відділення малює js/np.js
+    wire: function (f, sh) {
+      var where = f.where = Z.where($('.where', f), sh), look = function () {
         var up = $('[name=by][value=up]', f).checked, lock = $('[name=to][value=locker]', f); lock.closest('.opt').hidden = up; if (up && lock.checked) $('[name=to][value=branch]', f).checked = true;
-        var to = $('[name=to]:checked', f).value; $('.place', f).textContent = to === 'door' ? 'Вулиця, будинок, квартира' : to === 'locker' ? 'Номер поштомата' : up ? 'Індекс відділення' : 'Номер відділення';
+        where.kind(up ? 'up' : 'np', $('[name=to]:checked', f).value);
       };
-      look(); f.addEventListener('change', look);
+      look(); f.addEventListener('change', function (e) { if (e.target.name === 'by' || e.target.name === 'to') look(); });
     },
-    read: function (f) { return { by: $('[name=by]:checked', f).value, to: $('[name=to]:checked', f).value, city: f.city.value, place: f.place.value, comment: f.comment.value }; },
+    read: function (f) { return Object.assign({ by: $('[name=by]:checked', f).value, to: $('[name=to]:checked', f).value, comment: f.comment.value }, f.where.read()); },
     text: function (sh) { return '<p class="addr"><b>' + (sh.by === 'up' ? 'Укрпошта' : 'Нова пошта') + ', ' + (TO[sh.to] || '').toLowerCase() + '</b><br>' + esc(sh.city) + ', ' + esc(sh.place) + (sh.comment ? '<br><span class="mute">' + esc(sh.comment) + '</span>' : '') + '</p>'; }
   };
 
@@ -558,7 +559,7 @@
         };
         self.key(); self.kep();
         var send = $('#send'); if (send) {
-          ship.wire(send);
+          ship.wire(send, me.ship || {});
           send.addEventListener('submit', function (e) {
             e.preventDefault(); Z.my('zn_profile', { p_data: { ship: ship.read(send) } }).then(function (x) {
               Z.say(x.ok ? 'Адресу збережено.' + (x.orders ? ' Додали її й до замовлень, де адреси ще не було.' : '') : Z.message(x), !x.ok);
@@ -656,8 +657,8 @@
       Z.tick();
       var f = $('#ship');
       if (f) {
-        ship.wire(f);
-        if ($('#move')) $('#move').addEventListener('click', function () { $('#sent').hidden = true; f.hidden = false; f.city.focus(); });
+        ship.wire(f, sh.city ? sh : me.ship || {});
+        if ($('#move')) $('#move').addEventListener('click', function () { $('#sent').hidden = true; f.hidden = false; f.where.focus(); });
         f.addEventListener('submit', function (e) {
           e.preventDefault(); var v = ship.read(f); v.keep = f.keep.checked;
           Z.my('zn_order', { p_ref: o.ref, p_action: 'ship', p_data: v }).then(function (r) { Z.say(r.ok ? 'Адресу збережено.' : Z.message(r), !r.ok); if (r.ok) self.draw(self.root); });

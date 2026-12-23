@@ -117,6 +117,16 @@ is('доставка', (await call('zn_order', [S, first.token, fo.ref, 'ship', 
 const shipOf = async (ref) => (await sql(`select ship from zn_orders where ref = $1`, [ref]))[0].ship, base = async (t) => (await call('zn_me', [S, t])).me.ship;
 is('адреса лише для цього замовлення', await base(first.token), {});
 is('адреса і для наступних', [(await call('zn_order', [S, first.token, fo.ref, 'ship', { by: 'np', to: 'locker', city: ' Львів ', place: '77', keep: true }])).ok, await base(first.token)], [true, { by: 'np', to: 'locker', city: 'Львів', place: '77', comment: '' }]);
+{ // адреса, як її складає js/np.js, і файли міст до нього
+  const pick = { by: 'np', to: 'branch', city: 'Довжок (Шаргородський р-н), Вінницька обл.', place: '№54175: автодорога Київ-Чернігів-Нові Яриловичі, 43км+250м (праворуч)(АЗК "ОККО")', comment: '' };
+  is('адреса зі списку зберігається повністю', [(await call('zn_order', [S, first.token, fo.ref, 'ship', pick])).ok, await shipOf(fo.ref)], [true, pick]);
+  is('адреса назад', (await call('zn_order', [S, first.token, fo.ref, 'ship', { by: 'np', to: 'locker', city: 'Львів', place: '77' }])).ok, true);
+  const src = fs.readFileSync(new URL('../js/np.js', import.meta.url), 'utf8'), areas = [...src.match(/AREAS = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const file = areas.map((a, i) => JSON.parse(fs.readFileSync(new URL(`../data/np/${i}.json`, import.meta.url), 'utf8')));
+  const home = { Луцьк: 'Волинська', Львів: 'Львівська', Київ: 'Київська', Одеса: 'Одеська', Ужгород: 'Закарпатська', Чернігів: 'Чернігівська', Умань: 'Черкаська' };
+  is('міста лежать у файлах своїх областей', Object.keys(home).map((c) => areas[file.findIndex((l) => l.some((x) => x[0] === c && !x[2]))]), Object.values(home));
+  is('областей, міст і сіл', [areas.length, file.flat().length > 11000, file.flat().every((c) => c[0] && /^[0-9a-f-]{36}$/.test(c[1]) && c[0].length < 90)], [24, true, true]);
+}
 is('погана адреса в профілі', [(await call('zn_profile', [S, first.token, { ship: { by: 'up', to: 'locker', city: 'Київ', place: '1' } }])).error, (await call('zn_profile', [S, first.token, { ship: {} }])).error, (await base(first.token)).city], ['ship', 'ship', 'Львів']);
 is('нова адреса в профілі старого замовлення не міняє', [await call('zn_profile', [S, first.token, { ship: { by: 'up', to: 'branch', city: 'Суми', place: '40000' } }]), (await shipOf(fo.ref)).city], [{ ok: true, orders: 0 }, 'Львів']);
 const bare = crowd[res.findIndex((r) => r.ok && r.ref && r.ref !== mine.ref) >> 1], was = (await call('zn_me', [S, bare.token])).orders[0];

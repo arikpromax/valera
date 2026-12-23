@@ -1,9 +1,9 @@
 /* Порожні сторінки сайту: відрізняються лише назвою й описом. Після правок: node dev/pages.mjs */
 import fs from 'node:fs';
-// У кабінеті вводять пароль до КЕП: сторінці дозволено виконувати лише власні файли й говорити лише з нашою базою
+// У кабінеті вводять пароль до КЕП: сторінці дозволено виконувати лише власні файли й говорити лише з нашою базою та довідником Нової пошти
 const API = 'https://ortiatyxntdikaldepbp.supabase.co';
-const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' ${API}; img-src 'self' data: blob: ${API}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'self'">`;
-const V = 25; // підняти після змін у css чи js, щоб браузери взяли свіже
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' ${API} https://api.novaposhta.ua; img-src 'self' data: blob: ${API}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'self'">`;
+const V = 26; // підняти після змін у css чи js, щоб браузери взяли свіже
 // адреса для прев'ю посилань у Telegram і Viber: картинка має бути з повною адресою.
 // Коли запрацює sign.luterra.net, поміняти тут і перезапустити.
 const BASE = 'https://arikpromax.github.io/valera/';
@@ -48,7 +48,7 @@ for (const [file, page, nav, title, desc, closed] of P) fs.writeFileSync(new URL
 <footer id="foot"></footer>
 <script src="js/calc.js?v=${V}"></script>
 <script src="js/core.js?v=${V}"></script>
-<script src="js/pages.js?v=${V}"></script>
+${file === 'kabinet' || file === 'zamovlennia' ? `<script src="js/np.js?v=${V}"></script>\n` : ''}<script src="js/pages.js?v=${V}"></script>
 </body>
 </html>
 `);
