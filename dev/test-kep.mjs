@@ -8,6 +8,7 @@ import pg from 'pg';
 
 const DEV = path.dirname(fileURLToPath(import.meta.url)), FN = '../../platform/supabase/functions/zn-kep/';
 const { check, load } = await import(FN + 'check.ts'), { handle } = await import(FN + 'handler.ts'), { createKeyStore, sign } = await import(FN + 'lib/ua_cryptography.js');
+const { open, sign: seal } = await import('./kep/key.mjs'), { dat } = await import('./kep/make.mjs');
 await load();
 process.env.ZN_DB = 'znachky_kep';
 execFileSync(process.execPath, [path.join(DEV, 'reset.mjs'), '--clean'], { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -50,7 +51,8 @@ const env = {
     try { await cl.query('begin'); await cl.query('set local role service_role'); const r = (await cl.query(q, v)).rows[0].r; await cl.query('commit'); return r; } catch (x) { await cl.query('rollback'); throw x; } finally { cl.release(); }
   },
 };
-const send = async (x, file) => (await handle(new Request('http://x/', { method: 'POST', body: JSON.stringify({ site: S, token: x.token, file: Buffer.from(file).toString('base64') }) }), env)).json();
+const post = async (x, d) => (await handle(new Request('http://x/', { method: 'POST', body: JSON.stringify({ site: S, token: x.token, ...d }) }), env)).json();
+const send = (x, file) => post(x, { file: Buffer.from(file).toString('base64') });
 const start = (x) => call('zn_kep_start', [S, x.token]);
 
 /* ---------- доступ ---------- */
@@ -105,13 +107,28 @@ const pair = person('Мельник', 'Олена Ігорівна', '3333333333
 const race = await Promise.all([send(d, signed(pair, dt)), send(e, signed(pair, et)), send(d, signed(pair, dt)), send(e, signed(pair, et))]);
 is('одночасно підтверджено рівно один профіль', [race.filter((r) => r.ok).length, (await sql(`select count(*) n from zn_customers where id = any($1) and verified_at is not null`, [[d.id, e.id]]))[0].n], [1, 1]);
 
+/* ---------- файл ключа без сертифіката: як це робить браузер ---------- */
+const g = (await sql(`with c as (insert into zn_customers (site_id, email, phone, last_name, first_name) values ($1, 'k7@t.test', '380672000099', 'Як', 'Написав') returning id, email) select id, email, zn_open(id) as token from c`, [site]))[0];
+await sql(`insert into zn_secrets (customer_id, site_id, pass_hash) values ($1, $2, 'x')`, [g.id, site]);
+const taras = person('ШЕВЧУК', 'ТАРАС ОЛЕГОВИЧ', '5555555555'), key = open([{ bytes: dat({ priv: open([{ bytes: taras.keyStore }], 'p').state.keys[0] }, 'secret-1') }], 'secret-1');
+let asked = null; env.find = async (ids) => { asked = ids; return ids.some((i) => Buffer.from(taras.certificate).includes(Buffer.from('0603551d0e04220420' + i, 'hex'))) ? [taras.certificate] : []; };
+is('у файлі сертифіката немає', key.ready, false);
+is('пошук без початку підтвердження', [(await post(g, { keys: key.ids })).error, asked], ['kep_old', null]);
+is('пошук без входу', [(await post({ token: 'x' }, { keys: key.ids })).error, asked], ['auth', null]);
+const go = await start(g); is('сервер каже свій час', Math.abs(Date.parse(go.now) - Date.now()) < 60000, true);
+for (const [n, keys] of Object.entries({ порожньо: [], забагато: Array(5).fill('a'.repeat(64)), адреса: ['http://x/' + 'a'.repeat(55)], 'не рядок': [1] })) is('пошук, сміття: ' + n, [(await post(g, { keys })).error, asked], ['kep_key', null]);
+is('невідомий ключ', (await post(g, { keys: ['a'.repeat(64)] })).error, 'kep_cert');
+const got = await post(g, { keys: key.ids }); is('сертифікат знайдено', [got.ok, got.certs?.length], [true, 1]);
+is('підтверджено файлом ключа', [await send(g, seal(key.state, go.text, Date.parse(go.now), got.certs.map((c) => Buffer.from(c, 'base64')))), (await row(g)).l], [{ ok: true }, 'Шевчук']);
+is('після підтвердження пошук закрито', (await post(g, { keys: key.ids })).error, 'kep_done');
+
 /* ---------- межі ---------- */
 const last = person('Бондар', 'Юрій', '4444444444'), ft = (await start(f)).text;
 await sql(`update zn_kep set created_at = now() - interval '25 hours' where customer_id = $1`, [f.id]);
 is('старий код', (await send(f, signed(last, ft))).error, 'kep_old');
 const again = (await start(f)).text; is('через добу код новий', again === ft, false);
-await sql(`update zn_kep set tries = 15, tries_day = current_date where customer_id = $1`, [f.id]);
-is('16-та спроба за день', (await send(f, signed(last, again))).error, 'kep_limit');
+await sql(`update zn_kep set tries = 30, tries_day = current_date where customer_id = $1`, [f.id]);
+is('31-ша спроба за день', (await send(f, signed(last, again))).error, 'kep_limit');
 await sql(`update zn_kep set tries_day = current_date - 1 where customer_id = $1`, [f.id]);
 await sql(`update zn_customers set blocked = true where id = $1`, [f.id]);
 is('заблокований', ['auth', 'blocked'].includes((await send(f, signed(last, again))).error), true);

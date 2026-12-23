@@ -21,7 +21,7 @@ const pool = new pg.Pool({ host: 'localhost', user: 'postgres', database: proces
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
-// перевірка підпису: та сама функція, що працює в Supabase. Тут вона ще вірить тестовому ключу з dev/sign-demo.mjs
+// перевірка підпису: та сама функція, що працює в Supabase. Тут вона ще вірить тестовим ключам із dev/sign-demo.mjs і dev/key-demo.mjs
 const KEP = '../../platform/supabase/functions/zn-kep/';
 const TEST = path.join(ROOT, 'dev', 'files', 'kep-test.der');
 async function kep(req, res) {
@@ -39,6 +39,11 @@ async function kep(req, res) {
     check: async (file, text) => {
       const r = await check(file, text);
       return !r.ok && r.error === 'kep_trust' && fs.existsSync(TEST) ? check(file, text, { roots: [new Uint8Array(fs.readFileSync(TEST))], cas: [], anyStatus: true }) : r;
+    },
+    // сертифікат тестового ключа є лише тут, про решту питаємо справжніх надавачів
+    find: async (ids) => {
+      const mine = fs.existsSync(TEST) ? fs.readFileSync(TEST) : Buffer.alloc(0);
+      return ids.some((x) => mine.includes(Buffer.from('0603551d0e04220420' + x, 'hex'))) ? [new Uint8Array(mine)] : (await import(KEP + 'cmp.ts')).find(ids);
     },
   });
   send(res, out.status, JSON.parse(await out.text()));

@@ -1,0 +1,17 @@
+{
+  "name": "luterra-kep",
+  "private": true,
+  "type": "module",
+  "description": "Збірка js/kep.js: читання файлу ключа КЕП у браузері. npm i, потім npm run build",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "asn1.js": "5.4.1",
+    "buffer": "6.0.3",
+    "dstu7564": "1.1.1",
+    "dstu7624": "1.0.0",
+    "gost89": "0.1.12",
+    "jkurwa": "1.23.2",
+    "js-sha1": "0.6.0"
+  },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

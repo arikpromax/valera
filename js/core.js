@@ -56,15 +56,19 @@
     name: 'Вкажіть прізвище та імʼя.', ship: 'Вкажіть місто й відділення або адресу.', late: 'Це замовлення вже не можна змінити.', order: 'Замовлення не знайдено.',
     size: 'Вкажіть розмір у міліметрах.', pages: 'Вкажіть кількість сторінок.', meters: 'Вкажіть довжину різу в метрах. 0, якщо різати не треба.',
     opts: 'Оберіть варіант у кожній групі.', often: 'Забагато заявок за годину. Подзвоніть нам, будь ласка.', service: 'Цієї послуги вже немає.', lot: 'Такого лота немає.',
+    kep_pass: 'Пароль до ключа не підійшов. Перевірте розкладку й великі літери.',
+    kep_key: 'Не вдалося прочитати файл ключа. Потрібен Key-6.dat або файл .jks, .pfx, .p12, .zs2, .pk8.',
+    kep_cert: 'Не знайшли сертифікат цього ключа в надавача. Оберіть разом два файли, ключ і сертифікат (.cer), або спробуйте пізніше.',
+    kep_load: 'Не завантажилась частина сайту, яка читає ключ. Оновіть сторінку й спробуйте ще раз.',
     kep_file: 'Це не схоже на підписаний файл. Підпишіть наш файл на id.gov.ua і додайте той, який сайт віддасть після підпису.',
     kep_other: 'Підписано інший файл. Завантажте файл із кодом ще раз і підпишіть саме його, не змінюючи.',
-    kep_old: 'Код уже не діє. Завантажте новий файл і підпишіть його.', kep_many: 'У файлі кілька підписів. Потрібен один, ваш.',
-    kep_algo: 'Цей підпис зроблено міжнародним алгоритмом. На id.gov.ua оберіть ДСТУ 4145 і підпишіть ще раз.',
-    kep_bad: 'Підпис не пройшов перевірку. Підпишіть файл ще раз і лишіть формат, який пропонує id.gov.ua.',
-    kep_trust: 'Не вдалося підтвердити надавача цього підпису. Спробуйте інший КЕП або напишіть нам.',
-    kep_revoked: 'Цей ключ скасовано. Підпишіть файл чинним КЕП.', kep_expired: 'Строк дії цього ключа минув. Підпишіть файл чинним КЕП.',
+    kep_old: 'Код уже не діє. Почніть ще раз.', kep_many: 'У файлі кілька підписів. Потрібен один, ваш.',
+    kep_algo: 'Це ключ міжнародного зразка. Потрібен КЕП за українським стандартом ДСТУ 4145.',
+    kep_bad: 'Підпис не пройшов перевірку. Спробуйте ще раз.',
+    kep_trust: 'Не вдалося підтвердити надавача цього ключа. Спробуйте інший КЕП або напишіть нам.',
+    kep_revoked: 'Цей ключ скасовано. Потрібен чинний КЕП.', kep_expired: 'Строк дії цього ключа минув. Потрібен чинний КЕП.',
     kep_ocsp: 'Надавач вашого ключа зараз не відповів, чи ключ чинний. Спробуйте за кілька хвилин.',
-    kep_seal: 'Це печатка організації. Потрібен особистий підпис.', kep_tin: 'У сертифікаті немає податкового номера. Напишіть нам, підтвердимо особу вручну.',
+    kep_seal: 'Це печатка організації. Потрібен ваш особистий ключ.', kep_tin: 'У сертифікаті немає податкового номера. Напишіть нам, підтвердимо особу вручну.',
     kep_taken: 'Цю людину вже підтверджено в іншому профілі. Увійдіть у нього або напишіть нам.', kep_done: 'Особу вже підтверджено.',
     kep_limit: 'Забагато спроб за сьогодні. Спробуйте завтра або напишіть нам.', kep_size: 'Файл завеликий. Потрібен саме наш файл із кодом після підпису.',
     kep_off: 'Підтвердження підписом зараз вимкнено.', kep_setup: 'Перевірка підпису тимчасово недоступна. Спробуйте пізніше або напишіть нам.'
@@ -90,13 +94,45 @@
       return r.json().then(function (j) { if (!r.ok) { console.error(fn, j); return { ok: false, error: 'server' }; } return j || { ok: false, error: 'server' }; });
     }).catch(function () { return { ok: false, error: 'net' }; });
   }
-  // підписаний файл перевіряє окрема функція: базі це не під силу
-  function kep(file) {
-    if (file.size > 400000) return Promise.resolve({ ok: false, error: 'kep_size' });
-    return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = no; r.readAsDataURL(file); })
-      .then(function (b) { return fetch(BASE + '/functions/v1/zn-kep', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify({ site: SITE, token: token(), file: b }) }); })
+  // підпис перевіряє окрема функція: базі це не під силу
+  function kepAsk(d) {
+    return fetch(BASE + '/functions/v1/zn-kep', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify(Object.assign({ site: SITE, token: token() }, d)) })
       .then(function (r) { return r.status === 404 ? { ok: false, error: 'kep_setup' } : BUSY.indexOf(r.status) >= 0 ? { ok: false, error: 'busy' } : r.json(); })
       .catch(function () { return { ok: false, error: 'net' }; });
+  }
+  var b64 = function (u) { var s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  var unb64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  var bytes = function (f) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(new Uint8Array(r.result)); }; r.onerror = no; r.readAsArrayBuffer(f); }); };
+  function kep(file) {
+    if (file.size > 400000) return Promise.resolve({ ok: false, error: 'kep_size' });
+    return bytes(file).then(function (u) { return kepAsk({ file: b64(u) }); }, function () { return { ok: false, error: 'kep_file' }; });
+  }
+  // Файл ключа й пароль отримує лише kep.js: окремий потік браузера, у якому немає звернень до мережі.
+  // На сервер ідуть номер ключа (за ним надавач віддає сертифікат) і готовий підпис під кодом профілю
+  function kepKey(files, password, step) {
+    var w = null, seen = {}, v = /\?v=\d+/.exec(document.querySelector('script[src*="core.js"]').src);
+    var ask = function (d) {
+      return new Promise(function (ok, no) {
+        w.onmessage = function (e) { e.data.ok ? ok(e.data) : no(e.data.error); };
+        w.onerror = function () { no('kep_load'); }; w.postMessage(d);
+      });
+    };
+    var must = function (r) { if (!r.ok) throw r.error; return r; };
+    if (files.some(function (f) { return f.size > 200000; })) return Promise.resolve({ ok: false, error: 'kep_key' });
+    step('Відкриваємо ключ…');
+    return Promise.all(files.map(bytes)).then(function (all) {
+      w = new Worker('js/kep.js' + (v ? v[0] : ''));
+      return ask({ do: 'open', password: password, files: all.map(function (u) { return { bytes: u }; }) });
+    }).then(function (r) {
+      seen = r; step('Перевіряємо ключ у надавача…'); return my('zn_kep_start').then(must);
+    }).then(function (r) {
+      seen.text = r.text; seen.at = Date.parse(r.now) || Date.now();
+      return seen.ready ? { certs: [] } : kepAsk({ keys: seen.ids.slice(0, 4) }).then(must);
+    }).then(function (r) {
+      return ask({ do: 'sign', text: seen.text, at: seen.at, certs: r.certs.map(unb64) });
+    }).then(function (r) { return kepAsk({ file: b64(r.file) }); })
+      .catch(function (e) { return { ok: false, error: typeof e === 'string' ? e : 'kep_load' }; })
+      .then(function (r) { if (w) w.terminate(); return r; }); // разом із потоком зникає й ключ
   }
   // більшість функцій однакові: сайт і токен покупця
   var my = function (fn, args) { return api(fn, Object.assign({ p_slug: SITE, p_token: token() }, args)); };
@@ -267,7 +303,7 @@
     if (cached) { takeContent(cached); header(); footer(); }
     Promise.all([api('zn_content', { p_slug: SITE }), my('zn_state')]).then(function (r) {
       if (!r[0].ok || !takeState(r[1])) {
-        $('#page').innerHTML = '<div class="wrap empty"><h1>Сторінка не завантажилась</h1><p>' + esc(r[0].ok ? message(r[1]) : message(r[0])) + '</p><button class="btn" onclick="location.reload()">Спробувати ще раз</button></div>'; return;
+        $('#page').innerHTML = '<div class="wrap empty"><h1>Сторінка не завантажилась</h1><p>' + esc(r[0].ok ? message(r[1]) : message(r[0])) + '</p><button class="btn" type="button">Спробувати ще раз</button></div>'; $('#page button').addEventListener('click', function () { location.reload(); }); return;
       }
       takeContent(r[0]); store.set(CACHE, JSON.stringify({ texts: r[0].texts, items: [] }));
       header(); footer();
@@ -277,7 +313,7 @@
     });
   }
 
-  Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, kep: kep, BASE: BASE, KEY: KEY,
+  Object.assign(Z, { $: $, $$: $$, esc: esc, q: q, money: money, price2: price2, plural: plural, pad: pad, when: when, day: day, paras: paras, rich: rich, api: api, my: my, kep: kep, kepKey: kepKey, BASE: BASE, KEY: KEY,
     message: message, token: token, setToken: function (t) { store.set(TOKEN, t); }, T: T, list: list, on: on, now: now, seriesAll: seriesAll, lotsOf: lotsOf, isOpen: isOpen, until: until, left: left, tick: tick,
     icon: icon, pic: pic, lotCard: lotCard, tag: tag, no: no, LOT: LOT, lotUrl: lotUrl, serUrl: serUrl, say: say, ask: ask, login: login, refresh: refresh, start: start, tel: tel });
 })();
